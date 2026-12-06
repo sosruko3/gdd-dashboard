@@ -20,12 +20,19 @@ import {
   deleteQuestionComment,
 } from "../firebase-service.js";
 import { openConfirmModal } from "./admin-modals.js";
+import {
+  openTddPromptModal,
+  exportMechanicToPdf,
+  populatePrintDocument,
+  clearPrintDocument,
+} from "./export-service.js";
 import { showToast } from "./toast.js";
 
 let mountedMechId = null;
 let mountedQuestionsSignature = null;
 let activeQuestionTag = "ALL";
 let lastPatchedRoleKey = null;
+let beforePrintHandler = null;
 
 const mountedStageByQ = new Map();
 const expandedComments = new Set();
@@ -1734,19 +1741,55 @@ function patchMechanicView(container, mech) {
     );
   }
 
-  // Mechanic Action Bar ("End Round 1 -> Start Final Round")
+  // Mechanic Action Bar (Export buttons for all users + End Round 1 when applicable)
   const actionBar = shell.querySelector("#mech-action-bar");
   if (actionBar) {
     actionBar.replaceChildren();
-    if (stats.round1Count > 0) {
-      actionBar.hidden = false;
+    actionBar.hidden = false;
 
-      const hintText = document.createElement("span");
-      hintText.className = "muted";
+    const hintText = document.createElement("span");
+    hintText.className = "muted";
+    if (stats.round1Count > 0) {
       hintText.textContent = `${stats.round1Count} question${
         stats.round1Count === 1 ? "" : "s"
       } currently in Round 1.`;
+    } else if (
+      stats.totalQuestions > 0 &&
+      stats.finalizedCount === stats.totalQuestions
+    ) {
+      hintText.textContent = "All questions finalized.";
+    } else {
+      hintText.textContent = `${stats.round2Count} question${
+        stats.round2Count === 1 ? "" : "s"
+      } in Round 2 Final Vote.`;
+    }
 
+    const actionGroup = document.createElement("div");
+    actionGroup.className = "mech-action-group";
+
+    const tddBtn = document.createElement("button");
+    tddBtn.type = "button";
+    tddBtn.className = "btn btn-ghost";
+    tddBtn.textContent = "📋 TDD Prompt";
+    tddBtn.setAttribute("data-export-tdd", "true");
+    tddBtn.addEventListener("click", () => {
+      const latestMech = state.mechanics?.[meta.id] || mech;
+      openTddPromptModal(latestMech);
+    });
+
+    const pdfBtn = document.createElement("button");
+    pdfBtn.type = "button";
+    pdfBtn.className = "btn btn-ghost";
+    pdfBtn.textContent = "🖨 Export PDF";
+    pdfBtn.setAttribute("data-export-pdf", "true");
+    pdfBtn.addEventListener("click", () => {
+      const latestMech = state.mechanics?.[meta.id] || mech;
+      exportMechanicToPdf(latestMech);
+    });
+
+    actionGroup.append(tddBtn, pdfBtn);
+
+    if (stats.round1Count > 0) {
       const endR1Btn = document.createElement("button");
       endR1Btn.type = "button";
       endR1Btn.className = "btn btn-primary";
@@ -1755,11 +1798,10 @@ function patchMechanicView(container, mech) {
       endR1Btn.addEventListener("click", () => {
         handleEndRound1Click(meta.id);
       });
-
-      actionBar.append(hintText, endR1Btn);
-    } else {
-      actionBar.hidden = true;
+      actionGroup.appendChild(endR1Btn);
     }
+
+    actionBar.append(hintText, actionGroup);
   }
 
   // 2. Patch Banners
@@ -1783,7 +1825,7 @@ function patchMechanicView(container, mech) {
       const doneBanner = document.createElement("div");
       doneBanner.className = "banner banner-success";
       doneBanner.style.marginBottom = "0";
-      doneBanner.textContent = `✅ All ${stats.totalQuestions} questions finalized! Ready for export in Phase 5.`;
+      doneBanner.textContent = `✅ All ${stats.totalQuestions} questions finalized! Ready to export as TDD Prompt or PDF.`;
       bannerHost.appendChild(doneBanner);
     } else if (stats.conflictCount > 0) {
       const conflictBanner = document.createElement("div");
@@ -2139,6 +2181,11 @@ function patchMechanicView(container, mech) {
  * Resets module-level UI tracking when leaving the Mechanic Detail route.
  */
 export function unmountMechanicView() {
+  if (beforePrintHandler) {
+    window.removeEventListener("beforeprint", beforePrintHandler);
+    beforePrintHandler = null;
+  }
+  clearPrintDocument();
   mountedMechId = null;
   mountedQuestionsSignature = null;
   activeQuestionTag = "ALL";
@@ -2211,7 +2258,18 @@ export function renderMechanicView(container, mechId) {
     mountedQuestionsSignature = signature;
     mountedStageByQ.clear();
     buildMechanicSkeleton(container, mech);
+
+    if (!beforePrintHandler) {
+      beforePrintHandler = () => {
+        const latest = mountedMechId ? state.mechanics?.[mountedMechId] : null;
+        if (latest) {
+          populatePrintDocument(latest);
+        }
+      };
+      window.addEventListener("beforeprint", beforePrintHandler);
+    }
   }
 
   patchMechanicView(container, mech);
+  populatePrintDocument(mech);
 }

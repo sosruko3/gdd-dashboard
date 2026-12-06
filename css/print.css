@@ -1,0 +1,188 @@
+/* Hidden on screen; rendered strictly during print / Save as PDF */
+.print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 15mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif !important;
+    font-size: 10.5pt !important;
+    line-height: 1.45 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #app-header,
+  #app-main,
+  #modal-root,
+  #toast-root {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .print-doc {
+    width: 100%;
+    color: #111827;
+  }
+
+  .print-header {
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+    border-bottom: 2px solid #111827;
+  }
+
+  .print-kicker {
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #4b5563;
+    margin: 0 0 4px;
+  }
+
+  .print-title {
+    margin: 0 0 6px;
+    font-size: 18pt;
+    font-weight: 800;
+    color: #111827;
+    line-height: 1.2;
+  }
+
+  .print-desc {
+    margin: 0 0 10px;
+    font-size: 10pt;
+    color: #374151;
+  }
+
+  .print-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    font-size: 9pt;
+    color: #374151;
+  }
+
+  .print-meta strong {
+    color: #111827;
+  }
+
+  .print-undecided-notice {
+    margin-top: 8px;
+    padding: 6px 10px;
+    border: 1px dashed #6b7280;
+    border-radius: 4px;
+    font-size: 9pt;
+    color: #374151;
+    background: #f9fafb;
+  }
+
+  .print-questions {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .print-question {
+    padding: 11px 13px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background: #ffffff;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-q-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 5px;
+  }
+
+  .print-q-num {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: #111827;
+    color: #ffffff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 8.5pt;
+    font-weight: 700;
+  }
+
+  .print-q-tag {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    border: 1px solid #9ca3af;
+    color: #374151;
+    font-size: 8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .print-q-text {
+    margin: 0 0 4px;
+    font-size: 11pt;
+    font-weight: 700;
+    color: #111827;
+  }
+
+  .print-q-desc {
+    margin: 0 0 8px;
+    font-size: 9.2pt;
+    color: #4b5563;
+  }
+
+  .print-decision-box {
+    margin-top: 8px;
+    padding: 8px 11px;
+    border-left: 3.5px solid #111827;
+    background: #f9fafb;
+  }
+
+  .print-decision-line {
+    margin: 0;
+    font-size: 10pt;
+    color: #111827;
+  }
+
+  .print-note {
+    margin: 5px 0 0;
+    font-size: 9.2pt;
+    color: #374151;
+  }
+
+  .print-attribution {
+    margin: 4px 0 0;
+    font-size: 8.3pt;
+    color: #6b7280;
+  }
+
+  .print-undecided-box {
+    margin-top: 8px;
+    padding: 8px 11px;
+    border: 1px dashed #6b7280;
+    border-radius: 4px;
+    background: #ffffff;
+    font-size: 9.5pt;
+    color: #374151;
+  }
+}
