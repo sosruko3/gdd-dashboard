@@ -666,3 +666,66 @@
     transform: translateY(0);
   }
 }
+
+/* Phase 6: Role Collision & Mobile Modal Polish */
+.role-collision-msg {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--warning-soft);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: var(--text-primary);
+}
+
+.role-collision-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+  .modal-backdrop {
+    padding: 12px;
+    align-items: flex-end;
+  }
+
+  .modal-card {
+    max-width: 100%;
+    max-height: 92vh;
+    padding: 18px;
+    border-radius: var(--radius-lg);
+  }
+
+  .modal-actions,
+  .modal-actions-spread,
+  .modal-actions-group {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .modal-actions .btn,
+  .modal-actions-group .btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+
+  .toast-root {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    max-width: none;
+  }
+
+  .card {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .role-add-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .role-add-row .btn {
+    width: 100%;
+    min-height: 40px;
+  }
+}

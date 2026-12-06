@@ -4,15 +4,21 @@ import {
   subscribeState,
   setState,
   applyTheme,
+  applyLanguage,
 } from "./state.js";
+import { t } from "./i18n.js";
 import {
   initFirebase,
   subscribeAuth,
   subscribeConnection,
   subscribeRoles,
   subscribeMechanics,
+  subscribeClaimedRoles,
+  claimRoleSlot,
   saveRoles,
 } from "./firebase-service.js";
+import { roleToKey } from "./utils/json-validator.js";
+import { getRolesUsedInMechanics } from "./utils/conflict-utils.js";
 import { initRouter } from "./router.js";
 import { renderHeader } from "./ui/header.js";
 import { renderHomeView } from "./ui/home-view.js";
@@ -23,10 +29,13 @@ import {
 import { showToast } from "./ui/toast.js";
 
 let rolesSnapshotReceived = false;
+let claimedRolesLoaded = false;
+let hasAttemptedBootClaim = false;
 let isSeedingRoles = false;
 let lastHeaderSignature = null;
 
 function getHeaderSignature() {
+  const usedRoleKeys = [...getRolesUsedInMechanics(state.mechanics)].sort();
   return JSON.stringify({
     firebaseReady: state.firebaseReady,
     adminUid: state.adminUser?.uid || null,
@@ -34,6 +43,9 @@ function getHeaderSignature() {
     roles: state.roles,
     selectedRole: state.selectedRole,
     theme: state.theme,
+    lang: state.lang,
+    claimedRoles: state.claimedRoles,
+    usedRoleKeys,
   });
 }
 
@@ -93,18 +105,43 @@ async function maybeSeedDefaultRoles() {
   try {
     await saveRoles(DEFAULT_ROLES);
     setState({ roles: [...DEFAULT_ROLES], rolesSeededInDb: true });
-    showToast("Default roles saved to Firebase!", "success");
+    showToast(t("defaultRolesSavedToast"), "success");
   } catch (error) {
     console.error("Failed to seed default roles:", error);
-    showToast("Could not save default roles to Firebase.", "error");
+    showToast(t("defaultRolesSaveErrorToast"), "error");
   } finally {
     isSeedingRoles = false;
   }
 }
 
+function maybeAutoClaimSavedRole() {
+  if (hasAttemptedBootClaim || !state.firebaseReady || !claimedRolesLoaded) {
+    return;
+  }
+
+  hasAttemptedBootClaim = true;
+  if (!state.selectedRole) {
+    return;
+  }
+
+  const roleKey = roleToKey(state.selectedRole);
+  if (!roleKey) return;
+
+  // Claim quietly ONLY if currently unclaimed (never silently overwrite another browser's claim)
+  if (!state.claimedRoles || !state.claimedRoles[roleKey]) {
+    claimRoleSlot(roleKey, {
+      role: state.selectedRole,
+      clientId: state.clientId,
+    }).catch((err) => {
+      console.error("Failed to auto-claim saved role:", err);
+    });
+  }
+}
+
 function bootstrap() {
-  // 1. Apply persisted theme immediately
+  // 1. Apply persisted theme & language immediately
   applyTheme(state.theme);
+  applyLanguage(state.lang);
 
   // 2. Subscribe to state updates
   subscribeState(renderApp);
@@ -135,6 +172,12 @@ function bootstrap() {
 
     subscribeMechanics((mechanics) => {
       setState({ mechanics, mechanicsLoaded: true });
+    });
+
+    subscribeClaimedRoles((claimedRoles) => {
+      claimedRolesLoaded = true;
+      setState({ claimedRoles });
+      maybeAutoClaimSavedRole();
     });
 
     subscribeAuth((user) => {

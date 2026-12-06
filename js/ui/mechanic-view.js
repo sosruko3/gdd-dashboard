@@ -1,4 +1,5 @@
 import { state } from "../state.js";
+import { t, formatDecisionAttribution } from "../i18n.js";
 import { roleToKey } from "../utils/json-validator.js";
 import {
   getOptionLetter,
@@ -30,6 +31,7 @@ import { showToast } from "./toast.js";
 
 let mountedMechId = null;
 let mountedQuestionsSignature = null;
+let mountedLang = null;
 let activeQuestionTag = "ALL";
 let lastPatchedRoleKey = null;
 let beforePrintHandler = null;
@@ -47,7 +49,7 @@ function getCurrentActorLabel() {
     return state.selectedRole;
   }
   if (state.adminUser) {
-    return "Admin";
+    return t("adminBadge");
   }
   return "";
 }
@@ -71,15 +73,15 @@ function getQuestionsSignature(questions) {
 function getRound1StatusBadgeConfig(status) {
   switch (status) {
     case "finalized":
-      return { label: "🔒 Finalized", variant: "success" };
+      return { label: t("statusFinalized"), variant: "success" };
     case "aligned":
-      return { label: "Aligned", variant: "success" };
+      return { label: t("statusAligned"), variant: "success" };
     case "conflict":
-      return { label: "Conflict", variant: "danger" };
+      return { label: t("statusConflict"), variant: "danger" };
     case "waiting":
-      return { label: "1 Vote", variant: "warning" };
+      return { label: t("statusOneVote"), variant: "warning" };
     default:
-      return { label: "No Votes", variant: "neutral" };
+      return { label: t("statusNoVotes"), variant: "neutral" };
   }
 }
 
@@ -89,11 +91,12 @@ function formatCommentTime(timestamp) {
     return "";
   }
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return "just now";
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  if (diffSec < 60) return t("timeJustNow");
+  if (diffSec < 3600) return t("timeMinutesAgo", { n: Math.floor(diffSec / 60) });
+  if (diffSec < 86400) return t("timeHoursAgo", { n: Math.floor(diffSec / 3600) });
   try {
-    return new Date(ts).toLocaleDateString(undefined, {
+    const locale = state.lang === "en" ? "en-US" : "tr-TR";
+    return new Date(ts).toLocaleDateString(locale, {
       month: "short",
       day: "numeric",
     });
@@ -109,7 +112,7 @@ function createBackRow() {
   const backLink = document.createElement("a");
   backLink.href = "#/";
   backLink.className = "btn btn-ghost";
-  backLink.textContent = "← Back to Home";
+  backLink.textContent = t("backToHome");
 
   row.appendChild(backLink);
   return row;
@@ -159,7 +162,6 @@ function getMinVoters(mechId) {
 
 /**
  * Triggers immediate Round 1 auto-finalization ONLY right after an active vote write.
- * Never called during passive onValue renders (prevents Unlock -> Re-lock loop).
  */
 async function checkAndAutoFinalizeRound1(
   mechId,
@@ -180,10 +182,15 @@ async function checkAndAutoFinalizeRound1(
       text: consensus.text,
       note: "",
       mode: "auto",
+      autoReason: "round1",
+      alignedCount: consensus.voterCount,
       lockedBy: `Auto-finalized (${consensus.voterCount}/${consensus.voterCount} aligned)`,
     });
     showToast(
-      `Q${qIndex + 1} auto-finalized (${consensus.voterCount}/${consensus.voterCount} aligned)!`,
+      t("autoFinalizedRound1Toast", {
+        num: qIndex + 1,
+        count: consensus.voterCount,
+      }),
       "success"
     );
   }
@@ -212,10 +219,15 @@ async function checkAndAutoFinalizeRound2(
       text: r2.agreedText,
       note: "",
       mode: "auto",
+      autoReason: "round2",
+      alignedCount: r2.voterCount,
       lockedBy: `Auto-finalized in Round 2 (${r2.voterCount}/${r2.voterCount} aligned)`,
     });
     showToast(
-      `Q${qIndex + 1} auto-finalized in Round 2 (${r2.voterCount}/${r2.voterCount} aligned)!`,
+      t("autoFinalizedRound2Toast", {
+        num: qIndex + 1,
+        count: r2.voterCount,
+      }),
       "success"
     );
   }
@@ -227,13 +239,13 @@ async function checkAndAutoFinalizeRound2(
 
 async function handleToggleRound1Option(mechId, question, qIndex, option, cardEl) {
   if (!state.selectedRole) {
-    showToast("Select your Role in the top bar to vote.", "info");
+    showToast(t("selectRoleToVoteToast"), "info");
     return;
   }
 
   const roleKey = roleToKey(state.selectedRole);
   if (!roleKey) {
-    showToast("Selected role is invalid.", "error");
+    showToast(t("invalidRoleToast"), "error");
     return;
   }
 
@@ -284,7 +296,7 @@ async function handleToggleRound1Option(mechId, question, qIndex, option, cardEl
     }
   } catch (error) {
     console.error("Failed to save Round 1 vote:", error);
-    showToast(error?.message || "Could not save vote.", "error");
+    showToast(error?.message || t("saveVoteErrorToast"), "error");
   }
 }
 
@@ -297,13 +309,13 @@ async function handleSaveRound1Custom(
   dirtyHintEl
 ) {
   if (!state.selectedRole) {
-    showToast("Select your Role in the top bar to vote.", "info");
+    showToast(t("selectRoleToVoteToast"), "info");
     return;
   }
 
   const roleKey = roleToKey(state.selectedRole);
   if (!roleKey) {
-    showToast("Selected role is invalid.", "error");
+    showToast(t("invalidRoleToast"), "error");
     return;
   }
 
@@ -328,7 +340,7 @@ async function handleSaveRound1Custom(
   try {
     if (Object.keys(nextOptions).length === 0) {
       await removeRound1Vote(mechId, question.id, roleKey);
-      showToast("Custom answer cleared.", "info");
+      showToast(t("customClearedToast"), "info");
     } else {
       const votePayload = {
         role: state.selectedRole,
@@ -336,7 +348,7 @@ async function handleSaveRound1Custom(
         customText: trimmed,
       };
       await saveRound1Vote(mechId, question.id, roleKey, votePayload);
-      showToast("Custom answer saved!", "success");
+      showToast(t("customSavedToast"), "success");
       await checkAndAutoFinalizeRound1(
         mechId,
         question,
@@ -347,7 +359,7 @@ async function handleSaveRound1Custom(
     }
   } catch (error) {
     console.error("Failed to save custom answer:", error);
-    showToast(error?.message || "Could not save custom answer.", "error");
+    showToast(error?.message || t("customSaveErrorToast"), "error");
   }
 }
 
@@ -363,13 +375,13 @@ async function handleSelectRound2Option(
   cardEl
 ) {
   if (!state.selectedRole) {
-    showToast("Select your Role in the top bar to vote.", "info");
+    showToast(t("selectRoleToVoteToast"), "info");
     return;
   }
 
   const roleKey = roleToKey(state.selectedRole);
   if (!roleKey) {
-    showToast("Selected role is invalid.", "error");
+    showToast(t("invalidRoleToast"), "error");
     return;
   }
 
@@ -410,7 +422,7 @@ async function handleSelectRound2Option(
     );
   } catch (error) {
     console.error("Failed to save Round 2 vote:", error);
-    showToast(error?.message || "Could not save final vote.", "error");
+    showToast(error?.message || t("saveFinalVoteErrorToast"), "error");
   }
 }
 
@@ -423,19 +435,19 @@ async function handleSaveRound2Custom(
   dirtyHintEl
 ) {
   if (!state.selectedRole) {
-    showToast("Select your Role in the top bar to vote.", "info");
+    showToast(t("selectRoleToVoteToast"), "info");
     return;
   }
 
   const roleKey = roleToKey(state.selectedRole);
   if (!roleKey) {
-    showToast("Selected role is invalid.", "error");
+    showToast(t("invalidRoleToast"), "error");
     return;
   }
 
   const trimmed = inputEl.value.trim();
   if (!trimmed) {
-    showToast("Enter your custom final answer before saving.", "info");
+    showToast(t("enterCustomFinalToast"), "info");
     inputEl.focus();
     return;
   }
@@ -452,7 +464,7 @@ async function handleSaveRound2Custom(
       customText: trimmed,
     };
     await saveFinalVote(mechId, question.id, roleKey, votePayload);
-    showToast("Final vote saved!", "success");
+    showToast(t("finalVoteSavedToast"), "success");
     await checkAndAutoFinalizeRound2(
       mechId,
       question,
@@ -462,7 +474,7 @@ async function handleSaveRound2Custom(
     );
   } catch (error) {
     console.error("Failed to save Round 2 custom answer:", error);
-    showToast(error?.message || "Could not save final vote.", "error");
+    showToast(error?.message || t("saveFinalVoteErrorToast"), "error");
   }
 }
 
@@ -473,7 +485,7 @@ async function handleSaveRound2Custom(
 function handleEndRound1Click(mechId) {
   const actor = getCurrentActorLabel();
   if (!actor) {
-    showToast("Select your Role in the top bar first.", "info");
+    showToast(t("selectRoleFirstToast"), "info");
     return;
   }
 
@@ -503,6 +515,9 @@ function handleEndRound1Click(mechId) {
           text: consensus.text,
           note: "",
           mode: "auto",
+          autoReason: "endRound1",
+          actor,
+          alignedCount: consensus.voterCount,
           lockedBy: `End Round 1 by ${actor} (${consensus.voterCount} aligned)`,
         },
       });
@@ -512,37 +527,43 @@ function handleEndRound1Click(mechId) {
   }
 
   if (toFinalize.length === 0 && toRound2.length === 0) {
-    showToast(
-      "No voted Round 1 questions yet — cast at least one vote before ending Round 1.",
-      "info"
-    );
+    showToast(t("endRound1NoVotesToast"), "info");
     return;
   }
 
   const parts = [];
   if (toFinalize.length > 0) {
-    parts.push(`${toFinalize.length} aligned question(s) will auto-finalize`);
+    parts.push(t("endRound1PreviewFinalize", { count: toFinalize.length }));
   }
   if (toRound2.length > 0) {
-    parts.push(`${toRound2.length} conflicted question(s) will move to Round 2`);
+    parts.push(t("endRound1PreviewRound2", { count: toRound2.length }));
   }
   if (unansweredCount > 0) {
-    parts.push(
-      `${unansweredCount} unanswered question(s) will stay in Round 1`
-    );
+    parts.push(t("endRound1PreviewStay", { count: unansweredCount }));
   }
 
   openConfirmModal({
-    title: "End Round 1",
-    message: `${parts.join(", ")}. Proceed?`,
-    confirmLabel: "End Round 1",
+    title: t("endRound1Title"),
+    message: t("endRound1ProceedSuffix", { summary: parts.join(", ") }),
+    confirmLabel: t("endRound1ConfirmBtn"),
     danger: false,
     onConfirm: async () => {
       await endRound1Batch(mechId, { toFinalize, toRound2 });
       const summaryBits = [];
-      if (toFinalize.length > 0) summaryBits.push(`${toFinalize.length} finalized`);
-      if (toRound2.length > 0) summaryBits.push(`${toRound2.length} moved to Round 2`);
-      showToast(`Round 1 ended: ${summaryBits.join(", ")}.`, "success");
+      if (toFinalize.length > 0) {
+        summaryBits.push(
+          t("endRound1ToastFinalized", { count: toFinalize.length })
+        );
+      }
+      if (toRound2.length > 0) {
+        summaryBits.push(
+          t("endRound1ToastRound2", { count: toRound2.length })
+        );
+      }
+      showToast(
+        t("endRound1DoneToast", { summary: summaryBits.join(", ") }),
+        "success"
+      );
     },
   });
 }
@@ -550,14 +571,15 @@ function handleEndRound1Click(mechId) {
 function handleUnlockQuestionClick(mechId, question, qIndex) {
   const actor = getCurrentActorLabel();
   if (!actor) {
-    showToast("Select your Role in the top bar first.", "info");
+    showToast(t("selectRoleFirstToast"), "info");
     return;
   }
 
+  const num = qIndex + 1;
   openConfirmModal({
-    title: `Unlock Q${qIndex + 1}`,
-    message: `Reopen Q${qIndex + 1} to Round 1? Existing Round 1 votes will be preserved so more teammates can vote.`,
-    confirmLabel: "Unlock & Reopen",
+    title: t("unlockTitle", { num }),
+    message: t("unlockMessage", { num }),
+    confirmLabel: t("unlockConfirmBtn"),
     danger: false,
     onConfirm: async () => {
       await unlockQuestion(mechId, question.id);
@@ -565,7 +587,7 @@ function handleUnlockQuestionClick(mechId, question, qIndex) {
       expandedManualLock.delete(question.id);
       dirtyFinalInputs.delete(question.id);
       dirtyLockInputs.delete(question.id);
-      showToast(`Q${qIndex + 1} reopened to Round 1.`, "info");
+      showToast(t("unlockedToast", { num }), "info");
     },
   });
 }
@@ -623,23 +645,20 @@ function buildRound1StageBody(mechId, question, qIndex, cardEl) {
       const customInput = document.createElement("input");
       customInput.type = "text";
       customInput.className = "text-input";
-      customInput.placeholder = "Write your custom option...";
+      customInput.placeholder = t("customPlaceholder");
       customInput.setAttribute("data-custom-input", question.id);
       customInput.setAttribute("data-custom-opt-id", opt.id);
-      customInput.setAttribute(
-        "aria-label",
-        `Custom answer for Question ${qIndex + 1}`
-      );
+      customInput.setAttribute("aria-label", t("customAria", { num: qIndex + 1 }));
 
       const saveBtn = document.createElement("button");
       saveBtn.type = "button";
       saveBtn.className = "btn btn-primary btn-sm";
-      saveBtn.textContent = "Save";
+      saveBtn.textContent = t("saveBtn");
       saveBtn.setAttribute("data-custom-save", question.id);
 
       const dirtyHint = document.createElement("span");
       dirtyHint.className = "custom-dirty-hint";
-      dirtyHint.textContent = "Unsaved";
+      dirtyHint.textContent = t("unsavedHint");
       dirtyHint.setAttribute("data-custom-dirty", question.id);
       dirtyHint.hidden = true;
 
@@ -699,8 +718,7 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
 
   const hint = document.createElement("p");
   hint.className = "round2-hint";
-  hint.textContent =
-    "Round 2 Final Vote — Choose strictly ONE final option below, or manually lock a consensus decision.";
+  hint.textContent = t("round2Hint");
 
   // Single-Choice Options List
   const optionsList = document.createElement("div");
@@ -751,23 +769,23 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
       const customInput = document.createElement("input");
       customInput.type = "text";
       customInput.className = "text-input";
-      customInput.placeholder = "Write your final custom option...";
+      customInput.placeholder = t("finalCustomPlaceholder");
       customInput.setAttribute("data-final-custom-input", question.id);
       customInput.setAttribute("data-final-custom-opt-id", opt.id);
       customInput.setAttribute(
         "aria-label",
-        `Round 2 custom answer for Question ${qIndex + 1}`
+        t("finalCustomAria", { num: qIndex + 1 })
       );
 
       const saveBtn = document.createElement("button");
       saveBtn.type = "button";
       saveBtn.className = "btn btn-primary btn-sm";
-      saveBtn.textContent = "Save Final Vote";
+      saveBtn.textContent = t("saveFinalVoteBtn");
       saveBtn.setAttribute("data-final-custom-save", question.id);
 
       const dirtyHint = document.createElement("span");
       dirtyHint.className = "custom-dirty-hint";
-      dirtyHint.textContent = "Unsaved";
+      dirtyHint.textContent = t("unsavedHint");
       dirtyHint.setAttribute("data-final-custom-dirty", question.id);
       dirtyHint.hidden = true;
 
@@ -824,7 +842,7 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
   lockToggle.className = "manual-lock-toggle";
   lockToggle.setAttribute("data-manual-lock-toggle", question.id);
   lockToggle.setAttribute("aria-expanded", "false");
-  lockToggle.textContent = "🔒 Confirm & Lock Final Answer ▸";
+  lockToggle.textContent = `${t("manualLockToggle")} ▸`;
 
   const lockBody = document.createElement("div");
   lockBody.className = "manual-lock-body";
@@ -840,9 +858,7 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
     const isOpen = expandedManualLock.has(question.id);
     lockBody.hidden = !isOpen;
     lockToggle.setAttribute("aria-expanded", String(isOpen));
-    lockToggle.textContent = `🔒 Confirm & Lock Final Answer ${
-      isOpen ? "▾" : "▸"
-    }`;
+    lockToggle.textContent = `${t("manualLockToggle")} ${isOpen ? "▾" : "▸"}`;
   });
 
   const lockForm = document.createElement("form");
@@ -855,16 +871,13 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
   const lockSelect = document.createElement("select");
   lockSelect.className = "select-input";
   lockSelect.setAttribute("data-lock-select", question.id);
-  lockSelect.setAttribute(
-    "aria-label",
-    `Select final answer to lock for Question ${qIndex + 1}`
-  );
+  lockSelect.setAttribute("aria-label", t("lockSelectAria", { num: qIndex + 1 }));
   selectRow.appendChild(lockSelect);
 
   const customLockInput = document.createElement("input");
   customLockInput.type = "text";
   customLockInput.className = "text-input";
-  customLockInput.placeholder = "Enter custom final answer...";
+  customLockInput.placeholder = t("lockCustomInputPlaceholder");
   customLockInput.setAttribute("data-lock-custom-input", question.id);
   customLockInput.hidden = true;
 
@@ -886,7 +899,7 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
   const noteInput = document.createElement("input");
   noteInput.type = "text";
   noteInput.className = "text-input";
-  noteInput.placeholder = "Optional rationale (e.g. Agreed in Discord)";
+  noteInput.placeholder = t("lockNotePlaceholder");
   noteInput.setAttribute("data-lock-note-input", question.id);
   noteInput.addEventListener("input", () => {
     dirtyLockInputs.add(question.id);
@@ -895,7 +908,7 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
   const lockBtn = document.createElement("button");
   lockBtn.type = "submit";
   lockBtn.className = "btn btn-primary btn-sm";
-  lockBtn.textContent = "Lock Decision";
+  lockBtn.textContent = t("lockDecisionBtn");
   lockBtn.setAttribute("data-lock-submit", question.id);
 
   noteRow.append(noteInput, lockBtn);
@@ -905,13 +918,13 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
     event.preventDefault();
     const actor = getCurrentActorLabel();
     if (!actor) {
-      showToast("Select your Role in the top bar first.", "info");
+      showToast(t("selectRoleFirstToast"), "info");
       return;
     }
 
     const selectedVal = lockSelect.value;
     if (!selectedVal) {
-      showToast("Choose a final answer to lock.", "info");
+      showToast(t("chooseFinalAnswerToast"), "info");
       return;
     }
 
@@ -922,7 +935,7 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
     if (selectedVal === "__custom__") {
       const customFinal = customLockInput.value.trim();
       if (!customFinal) {
-        showToast("Enter the custom final answer text.", "info");
+        showToast(t("enterCustomFinalTextToast"), "info");
         customLockInput.focus();
         return;
       }
@@ -957,10 +970,13 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
       });
       dirtyLockInputs.delete(question.id);
       expandedManualLock.delete(question.id);
-      showToast(`Q${qIndex + 1} decision locked by ${actor}!`, "success");
+      showToast(
+        t("decisionLockedToast", { num: qIndex + 1, actor }),
+        "success"
+      );
     } catch (error) {
       console.error("Failed to lock decision:", error);
-      showToast(error?.message || "Could not lock decision.", "error");
+      showToast(error?.message || t("lockDecisionErrorToast"), "error");
       lockBtn.disabled = false;
     }
   });
@@ -989,7 +1005,7 @@ function buildFinalizedStageBody(question) {
   historyToggle.className = "vote-history-toggle";
   historyToggle.setAttribute("data-history-toggle", question.id);
   historyToggle.setAttribute("aria-expanded", "false");
-  historyToggle.textContent = "▸ View Vote History";
+  historyToggle.textContent = t("showVoteHistoryBtn");
 
   const historyBody = document.createElement("div");
   historyBody.className = "vote-history-body";
@@ -1006,8 +1022,8 @@ function buildFinalizedStageBody(question) {
     historyBody.hidden = !isOpen;
     historyToggle.setAttribute("aria-expanded", String(isOpen));
     historyToggle.textContent = isOpen
-      ? "▾ Hide Vote History"
-      : "▸ View Vote History";
+      ? t("hideVoteHistoryBtn")
+      : t("showVoteHistoryBtn");
   });
 
   historySection.append(historyToggle, historyBody);
@@ -1035,7 +1051,7 @@ function buildQuestionCard(mechId, question, index) {
 
   const numBadge = document.createElement("span");
   numBadge.className = "question-number-badge";
-  numBadge.textContent = `Q${index + 1}`;
+  numBadge.textContent = `${t("qPrefix")}${index + 1}`;
   headerLeft.appendChild(numBadge);
 
   if (question.tag) {
@@ -1051,7 +1067,7 @@ function buildQuestionCard(mechId, question, index) {
   const statusBadge = document.createElement("span");
   statusBadge.className = "badge badge-neutral";
   statusBadge.setAttribute("data-q-status", question.id);
-  statusBadge.textContent = "No Votes";
+  statusBadge.textContent = t("statusNoVotes");
 
   const secondaryStatusBadge = document.createElement("span");
   secondaryStatusBadge.className = "badge badge-danger";
@@ -1083,7 +1099,7 @@ function buildQuestionCard(mechId, question, index) {
   stageBody.setAttribute("data-q-stage-body", question.id);
   card.appendChild(stageBody);
 
-  // Persistent Collapsible Comments Drawer (never destroyed on stage changes!)
+  // Persistent Collapsible Comments Drawer
   const commentsSection = document.createElement("div");
   commentsSection.className = "comments-section";
 
@@ -1092,7 +1108,7 @@ function buildQuestionCard(mechId, question, index) {
   toggleBtn.className = "comments-toggle-btn";
   toggleBtn.setAttribute("data-comments-toggle", question.id);
   toggleBtn.setAttribute("aria-expanded", "false");
-  toggleBtn.textContent = "💬 Comments (0) ▸";
+  toggleBtn.textContent = `${t("commentsToggleLabel", { count: 0 })} ▸`;
 
   const commentsBody = document.createElement("div");
   commentsBody.className = "comments-body";
@@ -1109,9 +1125,9 @@ function buildQuestionCard(mechId, question, index) {
     commentsBody.hidden = !isExpanded;
     toggleBtn.setAttribute("aria-expanded", String(isExpanded));
     const currentCount = toggleBtn.getAttribute("data-comment-count") || "0";
-    toggleBtn.textContent = `💬 Comments (${currentCount}) ${
-      isExpanded ? "▾" : "▸"
-    }`;
+    toggleBtn.textContent = `${t("commentsToggleLabel", {
+      count: currentCount,
+    })} ${isExpanded ? "▾" : "▸"}`;
   });
 
   const commentsList = document.createElement("div");
@@ -1125,20 +1141,20 @@ function buildQuestionCard(mechId, question, index) {
   const commentInput = document.createElement("input");
   commentInput.type = "text";
   commentInput.className = "text-input";
-  commentInput.placeholder = "Add a comment...";
+  commentInput.placeholder = t("commentPlaceholder");
   commentInput.setAttribute("data-comment-input", question.id);
-  commentInput.setAttribute("aria-label", `Comment on Question ${index + 1}`);
+  commentInput.setAttribute("aria-label", t("commentAria", { num: index + 1 }));
 
   const commentSubmit = document.createElement("button");
   commentSubmit.type = "submit";
   commentSubmit.className = "btn btn-primary btn-sm";
-  commentSubmit.textContent = "Post";
+  commentSubmit.textContent = t("postCommentBtn");
   commentSubmit.setAttribute("data-comment-submit", question.id);
 
   commentForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!state.selectedRole) {
-      showToast("Select your Role in the top bar to comment.", "info");
+      showToast(t("selectRoleToCommentToast"), "info");
       return;
     }
     const text = commentInput.value.trim();
@@ -1155,7 +1171,7 @@ function buildQuestionCard(mechId, question, index) {
       commentInput.value = "";
     } catch (error) {
       console.error("Failed to add comment:", error);
-      showToast(error?.message || "Could not post comment.", "error");
+      showToast(error?.message || t("postCommentErrorToast"), "error");
     } finally {
       commentSubmit.disabled = !state.selectedRole;
     }
@@ -1176,6 +1192,7 @@ function buildMechanicSkeleton(container, mech) {
   const stack = document.createElement("div");
   stack.className = "mechanic-detail-stack";
   stack.setAttribute("data-mechanic-shell", meta.id);
+  stack.setAttribute("data-mechanic-lang", state.lang);
 
   stack.appendChild(createBackRow());
 
@@ -1224,7 +1241,7 @@ function buildMechanicSkeleton(container, mech) {
 
   heroMeta.append(tagsWrap, statsRow);
 
-  // Action bar (End Round 1 button)
+  // Action bar (Export buttons + End Round 1 button)
   const actionBar = document.createElement("div");
   actionBar.id = "mech-action-bar";
   actionBar.className = "mech-action-bar";
@@ -1332,8 +1349,8 @@ function patchRound1Body(card, q, phase, myVote, currentRoleKey) {
   if (customInput) {
     customInput.disabled = !state.selectedRole;
     customInput.placeholder = state.selectedRole
-      ? "Write your custom option..."
-      : "Select your role in the top bar to write a custom option...";
+      ? t("customPlaceholder")
+      : t("customPlaceholderNoRole");
     if (customSaveBtn) {
       customSaveBtn.disabled = !state.selectedRole;
     }
@@ -1382,7 +1399,7 @@ function patchRound2Body(card, q, phase, myFinalVote, currentRoleKey) {
     r1Strip.replaceChildren();
     const label = document.createElement("span");
     label.className = "round1-summary-label";
-    label.textContent = "Round 1 votes:";
+    label.textContent = t("round1SummaryLabel");
     r1Strip.appendChild(label);
 
     const tallies = [];
@@ -1395,7 +1412,7 @@ function patchRound2Body(card, q, phase, myFinalVote, currentRoleKey) {
 
     const summaryText = document.createElement("span");
     summaryText.textContent =
-      tallies.length > 0 ? tallies.join(", ") : "None recorded";
+      tallies.length > 0 ? tallies.join(", ") : t("noneRecorded");
     r1Strip.appendChild(summaryText);
   }
 
@@ -1437,8 +1454,8 @@ function patchRound2Body(card, q, phase, myFinalVote, currentRoleKey) {
   if (finalCustomInput) {
     finalCustomInput.disabled = !state.selectedRole;
     finalCustomInput.placeholder = state.selectedRole
-      ? "Write your final custom option..."
-      : "Select your role in the top bar to write a custom option...";
+      ? t("finalCustomPlaceholder")
+      : t("customPlaceholderNoRole");
     if (finalCustomSaveBtn) {
       finalCustomSaveBtn.disabled = !state.selectedRole;
     }
@@ -1477,13 +1494,13 @@ function patchRound2Body(card, q, phase, myFinalVote, currentRoleKey) {
     }
   }
 
-  // 4. Manual Lock Panel (preserve open state & user-typed inputs!)
+  // 4. Manual Lock Panel
   const lockToggle = card.querySelector(`[data-manual-lock-toggle="${q.id}"]`);
   const lockBody = card.querySelector(`[data-manual-lock-body="${q.id}"]`);
   const isLockOpen = expandedManualLock.has(q.id);
   if (lockToggle) {
     lockToggle.setAttribute("aria-expanded", String(isLockOpen));
-    lockToggle.textContent = `🔒 Confirm & Lock Final Answer ${
+    lockToggle.textContent = `${t("manualLockToggle")} ${
       isLockOpen ? "▾" : "▸"
     }`;
   }
@@ -1519,12 +1536,12 @@ function patchRound2Body(card, q, phase, myFinalVote, currentRoleKey) {
     for (const ct of uniqueCustoms) {
       optionDefs.push({
         value: `custom::${ct}`,
-        label: `Custom: "${ct}"`,
+        label: t("lockCustomOptLabel", { text: ct }),
       });
     }
     optionDefs.push({
       value: "__custom__",
-      label: "Custom final answer...",
+      label: t("lockCustomFinalOpt"),
     });
 
     const sig = JSON.stringify(optionDefs);
@@ -1565,7 +1582,7 @@ function renderVoteHistoryGroup(titleText, options, summary) {
   if (summary.voterCount === 0) {
     const empty = document.createElement("p");
     empty.className = "vote-history-empty";
-    empty.textContent = "No votes recorded.";
+    empty.textContent = t("noVotesRecorded");
     group.appendChild(empty);
     return group;
   }
@@ -1608,7 +1625,9 @@ function patchFinalizedBody(card, q, phase) {
 
     const labelChip = document.createElement("span");
     labelChip.className = "decision-box-label";
-    labelChip.textContent = decision.optionLabel || "Final";
+    const rawLabel = decision.optionLabel || "";
+    labelChip.textContent =
+      rawLabel === "Custom" ? t("customOptionLabel") : rawLabel || "✓";
 
     const choiceText = document.createElement("span");
     choiceText.className = "decision-box-text";
@@ -1620,16 +1639,17 @@ function patchFinalizedBody(card, q, phase) {
     if (decision.note && decision.note.trim()) {
       const noteEl = document.createElement("p");
       noteEl.className = "decision-box-note";
-      noteEl.textContent = `Note: ${decision.note.trim()}`;
+      noteEl.textContent = t("notePrefix", { note: decision.note.trim() });
       decisionBox.appendChild(noteEl);
     }
 
-    const metaEl = document.createElement("div");
-    metaEl.className = "decision-box-meta";
-    const byText = decision.lockedBy || "Finalized";
-    metaEl.textContent =
-      decision.mode === "manual" ? `Locked by ${byText}` : byText;
-    decisionBox.appendChild(metaEl);
+    const attrText = formatDecisionAttribution(decision);
+    if (attrText) {
+      const metaEl = document.createElement("div");
+      metaEl.className = "decision-box-meta";
+      metaEl.textContent = attrText;
+      decisionBox.appendChild(metaEl);
+    }
   }
 
   const historyToggle = card.querySelector(`[data-history-toggle="${q.id}"]`);
@@ -1638,19 +1658,19 @@ function patchFinalizedBody(card, q, phase) {
   if (historyToggle) {
     historyToggle.setAttribute("aria-expanded", String(isOpen));
     historyToggle.textContent = isOpen
-      ? "▾ Hide Vote History"
-      : "▸ View Vote History";
+      ? t("hideVoteHistoryBtn")
+      : t("showVoteHistoryBtn");
   }
   if (historyBody) {
     historyBody.hidden = !isOpen;
     historyBody.replaceChildren();
     const options = Array.isArray(q.options) ? q.options : [];
     historyBody.appendChild(
-      renderVoteHistoryGroup("Round 1 Votes", options, phase.round1)
+      renderVoteHistoryGroup(t("round1VotesHeading"), options, phase.round1)
     );
     if (phase.round2.voterCount > 0) {
       historyBody.appendChild(
-        renderVoteHistoryGroup("Round 2 Final Votes", options, phase.round2)
+        renderVoteHistoryGroup(t("round2VotesHeading"), options, phase.round2)
       );
     }
   }
@@ -1717,27 +1737,31 @@ function patchMechanicView(container, mech) {
       stats.totalQuestions > 0 && stats.finalizedCount === stats.totalQuestions;
     statsHost.appendChild(
       makeStatBadge(
-        `${stats.finalizedCount}/${stats.totalQuestions} Finalized`,
+        t("finalizedProgressBadge", {
+          done: stats.finalizedCount,
+          total: stats.totalQuestions,
+        }),
         allFinalized ? "success" : "neutral"
       )
     );
     if (stats.round2Count > 0) {
       statsHost.appendChild(
-        makeStatBadge(`⚡ ${stats.round2Count} Round 2`, "round2")
+        makeStatBadge(
+          t("round2CountBadge", { count: stats.round2Count }),
+          "round2"
+        )
       );
     }
     if (stats.conflictCount > 0) {
       statsHost.appendChild(
         makeStatBadge(
-          `${stats.conflictCount} Conflict${
-            stats.conflictCount === 1 ? "" : "s"
-          }`,
+          t("conflictCountBadge", { count: stats.conflictCount }),
           "danger"
         )
       );
     }
     statsHost.appendChild(
-      makeStatBadge(`Min Voters: ${meta.minVoters || 2}`, "neutral")
+      makeStatBadge(t("statMinVoters", { count: meta.minVoters || 2 }), "neutral")
     );
   }
 
@@ -1750,18 +1774,18 @@ function patchMechanicView(container, mech) {
     const hintText = document.createElement("span");
     hintText.className = "muted";
     if (stats.round1Count > 0) {
-      hintText.textContent = `${stats.round1Count} question${
-        stats.round1Count === 1 ? "" : "s"
-      } currently in Round 1.`;
+      hintText.textContent = t("actionBarRound1Hint", {
+        count: stats.round1Count,
+      });
     } else if (
       stats.totalQuestions > 0 &&
       stats.finalizedCount === stats.totalQuestions
     ) {
-      hintText.textContent = "All questions finalized.";
+      hintText.textContent = t("actionBarAllFinalizedHint");
     } else {
-      hintText.textContent = `${stats.round2Count} question${
-        stats.round2Count === 1 ? "" : "s"
-      } in Round 2 Final Vote.`;
+      hintText.textContent = t("actionBarRound2Hint", {
+        count: stats.round2Count,
+      });
     }
 
     const actionGroup = document.createElement("div");
@@ -1770,7 +1794,7 @@ function patchMechanicView(container, mech) {
     const tddBtn = document.createElement("button");
     tddBtn.type = "button";
     tddBtn.className = "btn btn-ghost";
-    tddBtn.textContent = "📋 TDD Prompt";
+    tddBtn.textContent = t("exportTddBtn");
     tddBtn.setAttribute("data-export-tdd", "true");
     tddBtn.addEventListener("click", () => {
       const latestMech = state.mechanics?.[meta.id] || mech;
@@ -1780,7 +1804,7 @@ function patchMechanicView(container, mech) {
     const pdfBtn = document.createElement("button");
     pdfBtn.type = "button";
     pdfBtn.className = "btn btn-ghost";
-    pdfBtn.textContent = "🖨 Export PDF";
+    pdfBtn.textContent = t("exportPdfBtn");
     pdfBtn.setAttribute("data-export-pdf", "true");
     pdfBtn.addEventListener("click", () => {
       const latestMech = state.mechanics?.[meta.id] || mech;
@@ -1793,7 +1817,7 @@ function patchMechanicView(container, mech) {
       const endR1Btn = document.createElement("button");
       endR1Btn.type = "button";
       endR1Btn.className = "btn btn-primary";
-      endR1Btn.textContent = "End Round 1 → Start Final Round";
+      endR1Btn.textContent = t("endRound1Btn");
       endR1Btn.setAttribute("data-end-round-1", "true");
       endR1Btn.addEventListener("click", () => {
         handleEndRound1Click(meta.id);
@@ -1813,8 +1837,7 @@ function patchMechanicView(container, mech) {
       const roleBanner = document.createElement("div");
       roleBanner.className = "banner banner-warning";
       roleBanner.style.marginBottom = "0";
-      roleBanner.textContent =
-        "Select your Role in the top bar to vote or comment.";
+      roleBanner.textContent = t("bannerSelectRole");
       bannerHost.appendChild(roleBanner);
     }
 
@@ -1825,7 +1848,9 @@ function patchMechanicView(container, mech) {
       const doneBanner = document.createElement("div");
       doneBanner.className = "banner banner-success";
       doneBanner.style.marginBottom = "0";
-      doneBanner.textContent = `✅ All ${stats.totalQuestions} questions finalized! Ready to export as TDD Prompt or PDF.`;
+      doneBanner.textContent = t("bannerAllFinalized", {
+        count: stats.totalQuestions,
+      });
       bannerHost.appendChild(doneBanner);
     } else if (stats.conflictCount > 0) {
       const conflictBanner = document.createElement("div");
@@ -1836,18 +1861,19 @@ function patchMechanicView(container, mech) {
       inner.className = "conflict-banner-inner";
 
       const msg = document.createElement("strong");
-      msg.textContent = `⚠ Conflicts detected on ${stats.conflictCount} question${
-        stats.conflictCount === 1 ? "" : "s"
-      }:`;
+      msg.textContent = t("bannerConflictsDetected", {
+        count: stats.conflictCount,
+      });
 
       const pillsWrap = document.createElement("div");
       pillsWrap.className = "conflict-jump-pills";
+      const qPrefix = t("qPrefix");
 
       for (const cq of stats.conflictedQuestions) {
         const jumpBtn = document.createElement("button");
         jumpBtn.type = "button";
         jumpBtn.className = "conflict-jump-btn";
-        jumpBtn.textContent = cq.label;
+        jumpBtn.textContent = `${qPrefix}${cq.index + 1}`;
         jumpBtn.setAttribute("data-jump-q", cq.id);
         jumpBtn.addEventListener("click", () => {
           jumpToQuestion(shell, cq.id);
@@ -1866,7 +1892,7 @@ function patchMechanicView(container, mech) {
       const alignedBanner = document.createElement("div");
       alignedBanner.className = "banner banner-success";
       alignedBanner.style.marginBottom = "0";
-      alignedBanner.textContent = "All questions are currently aligned!";
+      alignedBanner.textContent = t("bannerAllAligned");
       bannerHost.appendChild(alignedBanner);
     }
 
@@ -1878,11 +1904,11 @@ function patchMechanicView(container, mech) {
   if (qFiltersHost) {
     const uniqueTagMap = new Map();
     for (const q of questions) {
-      const t = (q?.tag || "").trim();
-      if (t) {
-        const key = t.toLowerCase();
+      const tag = (q?.tag || "").trim();
+      if (tag) {
+        const key = tag.toLowerCase();
         if (!uniqueTagMap.has(key)) {
-          uniqueTagMap.set(key, t);
+          uniqueTagMap.set(key, tag);
         }
       }
     }
@@ -1895,7 +1921,7 @@ function patchMechanicView(container, mech) {
     } else {
       const stillValid =
         activeQuestionTag === "ALL" ||
-        qTags.some((t) => t.toLowerCase() === activeQuestionTag.toLowerCase());
+        qTags.some((tag) => tag.toLowerCase() === activeQuestionTag.toLowerCase());
       if (!stillValid) {
         activeQuestionTag = "ALL";
       }
@@ -1928,7 +1954,7 @@ function patchMechanicView(container, mech) {
         qFiltersHost.appendChild(pill);
       };
 
-      addFilterPill("All", "ALL");
+      addFilterPill(t("filterAll"), "ALL");
       for (const tag of qTags) {
         addFilterPill(tag, tag);
       }
@@ -1936,7 +1962,7 @@ function patchMechanicView(container, mech) {
     applyQuestionTagFilter(shell);
   }
 
-  // 4. Patch Individual Question Cards (targeted stage + persistent comments)
+  // 4. Patch Individual Question Cards
   const votesByQ = mech.votes && typeof mech.votes === "object" ? mech.votes : {};
   const finalVotesByQ =
     mech.finalVotes && typeof mech.finalVotes === "object"
@@ -1952,7 +1978,6 @@ function patchMechanicView(container, mech) {
     const phase = getQuestionPhaseState(q, mech);
     const stageBody = card.querySelector(`[data-q-stage-body="${q.id}"]`);
 
-    // Rebuild stage body ONLY if this question's stage changed
     if (stageBody && mountedStageByQ.get(q.id) !== phase.stage) {
       mountedStageByQ.set(q.id, phase.stage);
       if (phase.stage === "finalized") {
@@ -1968,7 +1993,6 @@ function patchMechanicView(container, mech) {
       }
     }
 
-    // Card stage classes
     card.classList.toggle("stage-round2", phase.stage === "round2");
     card.classList.toggle("stage-finalized", phase.stage === "finalized");
     card.classList.toggle(
@@ -1982,7 +2006,6 @@ function patchMechanicView(container, mech) {
         (phase.stage === "round2" && phase.round2.status === "aligned")
     );
 
-    // Header Status Badges & Action Button
     const statusBadge = card.querySelector(`[data-q-status="${q.id}"]`);
     const subStatusBadge = card.querySelector(`[data-q-substatus="${q.id}"]`);
     const actionSlot = card.querySelector(`[data-q-header-action="${q.id}"]`);
@@ -1997,13 +2020,13 @@ function patchMechanicView(container, mech) {
     if (phase.stage === "finalized") {
       if (statusBadge) {
         statusBadge.className = "badge badge-success";
-        statusBadge.textContent = "🔒 Finalized";
+        statusBadge.textContent = t("statusFinalized");
       }
       if (actionSlot) {
         const unlockBtn = document.createElement("button");
         unlockBtn.type = "button";
         unlockBtn.className = "btn btn-ghost btn-sm";
-        unlockBtn.textContent = "🔓 Unlock / Reopen";
+        unlockBtn.textContent = t("unlockBtn");
         unlockBtn.setAttribute("data-unlock-q", q.id);
         unlockBtn.addEventListener("click", () => {
           handleUnlockQuestionClick(meta.id, q, qIndex);
@@ -2014,12 +2037,12 @@ function patchMechanicView(container, mech) {
     } else if (phase.stage === "round2") {
       if (statusBadge) {
         statusBadge.className = "badge badge-round2";
-        statusBadge.textContent = "⚡ Round 2 — Final Vote";
+        statusBadge.textContent = t("statusRound2");
       }
       if (subStatusBadge && phase.round2.status === "conflict") {
         subStatusBadge.hidden = false;
         subStatusBadge.className = "badge badge-danger";
-        subStatusBadge.textContent = "Conflict";
+        subStatusBadge.textContent = t("statusConflict");
       }
       const myFinalVote = currentRoleKey
         ? finalVotesByQ[q.id]?.[currentRoleKey] || null
@@ -2035,24 +2058,21 @@ function patchMechanicView(container, mech) {
         const moveBtn = document.createElement("button");
         moveBtn.type = "button";
         moveBtn.className = "btn btn-ghost btn-sm";
-        moveBtn.textContent = "Move to Round 2 →";
+        moveBtn.textContent = t("moveToRound2Btn");
         moveBtn.setAttribute("data-move-round2", q.id);
         moveBtn.addEventListener("click", async () => {
           const actor = getCurrentActorLabel();
           if (!actor) {
-            showToast("Select your Role in the top bar first.", "info");
+            showToast(t("selectRoleFirstToast"), "info");
             return;
           }
           moveBtn.disabled = true;
           try {
             await setQuestionRoundState(meta.id, q.id, "round2");
-            showToast(`Q${qIndex + 1} moved to Round 2 Final Vote.`, "info");
+            showToast(t("movedToRound2Toast", { num: qIndex + 1 }), "info");
           } catch (error) {
             moveBtn.disabled = false;
-            showToast(
-              error?.message || "Could not move question to Round 2.",
-              "error"
-            );
+            showToast(error?.message || t("moveToRound2Error"), "error");
           }
         });
         actionSlot.appendChild(moveBtn);
@@ -2072,7 +2092,7 @@ function patchMechanicView(container, mech) {
       .filter(([, c]) => c && typeof c === "object" && typeof c.text === "string")
       .map(([commentId, c]) => ({
         id: commentId,
-        role: c.role || c.roleKey || "Unknown",
+        role: c.role || c.roleKey || "Team",
         roleKey: c.roleKey || roleToKey(c.role || ""),
         text: c.text,
         createdAt: Number(c.createdAt) || 0,
@@ -2086,9 +2106,9 @@ function patchMechanicView(container, mech) {
     if (toggleBtn) {
       toggleBtn.setAttribute("data-comment-count", String(commentsArr.length));
       toggleBtn.setAttribute("aria-expanded", String(isExpanded));
-      toggleBtn.textContent = `💬 Comments (${commentsArr.length}) ${
-        isExpanded ? "▾" : "▸"
-      }`;
+      toggleBtn.textContent = `${t("commentsToggleLabel", {
+        count: commentsArr.length,
+      })} ${isExpanded ? "▾" : "▸"}`;
     }
     if (commentsBody) {
       commentsBody.hidden = !isExpanded;
@@ -2100,7 +2120,7 @@ function patchMechanicView(container, mech) {
       if (commentsArr.length === 0) {
         const emptyP = document.createElement("p");
         emptyP.className = "comments-empty";
-        emptyP.textContent = "No comments yet. Start the discussion below.";
+        emptyP.textContent = t("commentsEmpty");
         commentsList.appendChild(emptyP);
       } else {
         for (const comment of commentsArr) {
@@ -2136,7 +2156,7 @@ function patchMechanicView(container, mech) {
             const delBtn = document.createElement("button");
             delBtn.type = "button";
             delBtn.className = "comment-delete-btn";
-            delBtn.setAttribute("aria-label", "Delete comment");
+            delBtn.setAttribute("aria-label", t("deleteCommentAria"));
             delBtn.textContent = "✕";
             delBtn.addEventListener("click", async () => {
               delBtn.disabled = true;
@@ -2145,7 +2165,7 @@ function patchMechanicView(container, mech) {
               } catch (error) {
                 delBtn.disabled = false;
                 showToast(
-                  error?.message || "Could not delete comment.",
+                  error?.message || t("deleteCommentErrorToast"),
                   "error"
                 );
               }
@@ -2168,8 +2188,8 @@ function patchMechanicView(container, mech) {
     if (commentInput) {
       commentInput.disabled = !state.selectedRole;
       commentInput.placeholder = state.selectedRole
-        ? `Comment as ${state.selectedRole}...`
-        : "Select your role in the top bar to comment...";
+        ? t("commentPlaceholderAsRole", { role: state.selectedRole })
+        : t("commentPlaceholderNoRole");
     }
     if (commentSubmit) {
       commentSubmit.disabled = !state.selectedRole;
@@ -2188,6 +2208,7 @@ export function unmountMechanicView() {
   clearPrintDocument();
   mountedMechId = null;
   mountedQuestionsSignature = null;
+  mountedLang = null;
   activeQuestionTag = "ALL";
   lastPatchedRoleKey = null;
   mountedStageByQ.clear();
@@ -2201,14 +2222,16 @@ export function unmountMechanicView() {
 
 /**
  * Renders or patches the Mechanic Detail view inside `container`.
+ * Preserves inputs & drawers during live Firebase updates, and cleanly remounts
+ * when state.lang switches between TR and EN so zero stale strings remain.
  */
 export function renderMechanicView(container, mechId) {
   if (state.firebaseReady && !state.mechanicsLoaded) {
     unmountMechanicView();
     renderStatusCard(
       container,
-      "Loading mechanic...",
-      "Fetching mechanic details from Firebase Realtime Database."
+      t("loadingMechanicTitle"),
+      t("loadingMechanicDesc")
     );
     return;
   }
@@ -2221,8 +2244,8 @@ export function renderMechanicView(container, mechId) {
     idCode.textContent = mechId;
     renderStatusCard(
       container,
-      "Mechanic Not Found",
-      "No mechanic matching this ID exists in the database.",
+      t("mechanicNotFoundTitle"),
+      t("mechanicNotFoundDesc"),
       idCode
     );
     return;
@@ -2236,7 +2259,7 @@ export function renderMechanicView(container, mechId) {
     renderStatusCard(
       container,
       `${mech.metadata.icon || "🧩"} ${mech.metadata.title || mechId}`,
-      "This mechanic is a Draft (awaiting questions). Upload a questions JSON from the Home Dashboard to start voting."
+      t("mechanicDraftDesc")
     );
     return;
   }
@@ -2249,6 +2272,7 @@ export function renderMechanicView(container, mechId) {
   if (
     mountedMechId !== mechId ||
     mountedQuestionsSignature !== signature ||
+    mountedLang !== state.lang ||
     !existingShell
   ) {
     if (mountedMechId !== mechId) {
@@ -2256,6 +2280,7 @@ export function renderMechanicView(container, mechId) {
     }
     mountedMechId = mechId;
     mountedQuestionsSignature = signature;
+    mountedLang = state.lang;
     mountedStageByQ.clear();
     buildMechanicSkeleton(container, mech);
 

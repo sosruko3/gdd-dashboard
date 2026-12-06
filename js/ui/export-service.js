@@ -1,3 +1,5 @@
+import { state } from "../state.js";
+import { t, formatDecisionAttribution } from "../i18n.js";
 import { escapeHtml, slugifyId } from "../utils/json-validator.js";
 import {
   getMechanicStats,
@@ -8,7 +10,7 @@ import { showToast } from "./toast.js";
 
 let activeExportModalClose = null;
 
-function getUndecidedStageLabel(phase) {
+function getUndecidedStageLabelEn(phase) {
   if (phase.stage === "round2") {
     return phase.round2.status === "conflict"
       ? "Round 2 — Conflict"
@@ -24,6 +26,25 @@ function getUndecidedStageLabel(phase) {
       return "Round 1 — 1 Vote";
     default:
       return "No Votes";
+  }
+}
+
+function getUndecidedStageLabelLocalized(phase) {
+  if (phase.stage === "round2") {
+    return phase.round2.status === "conflict"
+      ? t("pdfStageRound2Conflict")
+      : t("pdfStageRound2Final");
+  }
+
+  switch (phase.round1.status) {
+    case "conflict":
+      return t("pdfStageRound1Conflict");
+    case "aligned":
+      return t("pdfStageRound1Aligned");
+    case "waiting":
+      return t("pdfStageRound1OneVote");
+    default:
+      return t("pdfStageNoVotes");
   }
 }
 
@@ -44,7 +65,8 @@ function getSortedCommentsForQuestion(mech, qId) {
 }
 
 /**
- * Generates clean, structured Markdown TDD input for a mechanic.
+ * Generates clean, structured Markdown TDD input for LLMs.
+ * Intentionally stays in English regardless of active UI language.
  */
 export function buildTddPromptMarkdown(mech, options = {}) {
   const {
@@ -106,7 +128,7 @@ export function buildTddPromptMarkdown(mech, options = {}) {
         lines.push(`- **Note:** ${phase.decision.note.trim()}`);
       }
     } else {
-      const stageLabel = getUndecidedStageLabel(phase);
+      const stageLabel = getUndecidedStageLabelEn(phase);
       lines.push(`- **Decision:** [UNDECIDED] *(${stageLabel})*`);
     }
 
@@ -183,6 +205,7 @@ function downloadMarkdownFile(filename, content) {
 
 /**
  * Opens the wide editable TDD Prompt Preview & Copy modal inside #modal-root.
+ * Modal UI chrome follows TR / EN, while textarea Markdown stays in English.
  */
 export function openTddPromptModal(mech) {
   const modalRoot = document.getElementById("modal-root");
@@ -250,12 +273,12 @@ export function openTddPromptModal(mech) {
   const titleEl = document.createElement("h2");
   titleEl.id = "tdd-export-modal-title";
   titleEl.className = "card-title";
-  titleEl.textContent = `TDD Prompt Preview & Editor — ${meta.title || meta.id}`;
+  titleEl.textContent = t("tddModalTitle", { title: meta.title || meta.id });
 
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "btn btn-ghost modal-close";
-  closeBtn.setAttribute("aria-label", "Close modal");
+  closeBtn.setAttribute("aria-label", t("closeModalAria"));
   closeBtn.textContent = "×";
   closeBtn.addEventListener("click", close);
 
@@ -271,7 +294,7 @@ export function openTddPromptModal(mech) {
   const textarea = document.createElement("textarea");
   textarea.id = "tdd-prompt-textarea";
   textarea.className = "textarea-input tdd-textarea";
-  textarea.setAttribute("aria-label", "Editable TDD Prompt Markdown");
+  textarea.setAttribute("aria-label", t("tddTextareaAria"));
 
   const regeneratePrompt = () => {
     textarea.value = buildTddPromptMarkdown(mech, currentOptions);
@@ -299,14 +322,19 @@ export function openTddPromptModal(mech) {
   };
 
   checksWrap.append(
-    makeToggle("tdd-opt-notes", "Include Decision Notes", "includeNotes", true),
+    makeToggle("tdd-opt-notes", t("tddOptNotes"), "includeNotes", true),
     makeToggle(
       "tdd-opt-all-options",
-      "Include All Options (A/B/C)",
+      t("tddOptAllOptions"),
       "includeOptions",
       false
     ),
-    makeToggle("tdd-opt-comments", "Include Comments", "includeComments", false)
+    makeToggle(
+      "tdd-opt-comments",
+      t("tddOptComments"),
+      "includeComments",
+      false
+    )
   );
 
   toggleBar.appendChild(checksWrap);
@@ -314,9 +342,7 @@ export function openTddPromptModal(mech) {
   if (undecidedCount > 0) {
     const warnBadge = document.createElement("span");
     warnBadge.className = "badge badge-warning";
-    warnBadge.textContent = `⚠ ${undecidedCount} question${
-      undecidedCount === 1 ? "" : "s"
-    } still UNDECIDED`;
+    warnBadge.textContent = t("tddUndecidedWarn", { count: undecidedCount });
     toggleBar.appendChild(warnBadge);
   }
 
@@ -329,10 +355,10 @@ export function openTddPromptModal(mech) {
   const resetBtn = document.createElement("button");
   resetBtn.type = "button";
   resetBtn.className = "btn btn-ghost";
-  resetBtn.textContent = "Reset";
+  resetBtn.textContent = t("resetBtn");
   resetBtn.addEventListener("click", () => {
     regeneratePrompt();
-    showToast("Prompt reset to generated template.", "info");
+    showToast(t("promptResetToast"), "info");
   });
 
   const rightGroup = document.createElement("div");
@@ -341,30 +367,30 @@ export function openTddPromptModal(mech) {
   const cancelBtn = document.createElement("button");
   cancelBtn.type = "button";
   cancelBtn.className = "btn btn-ghost";
-  cancelBtn.textContent = "Cancel";
+  cancelBtn.textContent = t("cancelBtn");
   cancelBtn.addEventListener("click", close);
 
   const downloadBtn = document.createElement("button");
   downloadBtn.type = "button";
   downloadBtn.className = "btn btn-ghost";
-  downloadBtn.textContent = "⬇ Download .md";
+  downloadBtn.textContent = t("downloadMdBtn");
   downloadBtn.addEventListener("click", () => {
     const slug = slugifyId(meta.title || meta.id) || "mechanic";
     const filename = `${slug}-tdd-prompt.md`;
     downloadMarkdownFile(filename, textarea.value);
-    showToast(`Downloaded ${filename}`, "success");
+    showToast(t("downloadedFileToast", { filename }), "success");
   });
 
   const copyBtn = document.createElement("button");
   copyBtn.type = "button";
   copyBtn.className = "btn btn-primary";
-  copyBtn.textContent = "📋 Copy Prompt";
+  copyBtn.textContent = t("copyPromptBtn");
   copyBtn.addEventListener("click", async () => {
     try {
       await copyTextToClipboard(textarea.value);
-      showToast("TDD Prompt copied to clipboard!", "success");
+      showToast(t("tddCopiedToast"), "success");
     } catch {
-      showToast("Could not copy to clipboard.", "error");
+      showToast(t("copyClipboardErrorToast"), "error");
     }
   });
 
@@ -397,8 +423,7 @@ export function clearPrintDocument() {
 
 /**
  * Populates #print-root with a clean black-on-white A4 Official GDD spec
- * (no comments, no voting buttons, no role dropdowns).
- * Safely builds DOM nodes using textContent (and uses escapeHtml where serialized).
+ * completely localized in the currently active language (TR or EN).
  */
 export function populatePrintDocument(mech) {
   const printRoot = document.getElementById("print-root");
@@ -407,13 +432,14 @@ export function populatePrintDocument(mech) {
   }
 
   const meta = mech.metadata;
-  const title = meta.title || meta.id || "Untitled Mechanic";
+  const title = meta.title || meta.id || t("pdfUntitledMechanic");
   const tags = Array.isArray(meta.tags) ? meta.tags : [];
   const description =
     typeof meta.description === "string" ? meta.description.trim() : "";
   const questions = Array.isArray(meta.questions) ? meta.questions : [];
   const stats = getMechanicStats(mech);
   const undecidedCount = Math.max(0, stats.totalQuestions - stats.finalizedCount);
+  const locale = state.lang === "en" ? "en-US" : "tr-TR";
 
   const docWrap = document.createElement("div");
   docWrap.className = "print-doc";
@@ -425,7 +451,7 @@ export function populatePrintDocument(mech) {
 
   const kicker = document.createElement("p");
   kicker.className = "print-kicker";
-  kicker.textContent = "Game Design Document — Decision Specification";
+  kicker.textContent = t("pdfKicker");
 
   const titleEl = document.createElement("h1");
   titleEl.className = "print-title";
@@ -454,12 +480,15 @@ export function populatePrintDocument(mech) {
   };
 
   if (tags.length > 0) {
-    addMetaItem("Tags", tags.join(", "));
+    addMetaItem(t("pdfTagsLabel"), tags.join(", "));
   }
-  addMetaItem("Export Date", new Date().toLocaleDateString());
+  addMetaItem(t("pdfExportDateLabel"), new Date().toLocaleDateString(locale));
   addMetaItem(
-    "Status",
-    `${stats.finalizedCount} / ${stats.totalQuestions} Finalized`
+    t("pdfStatusLabel"),
+    t("pdfStatusValue", {
+      done: stats.finalizedCount,
+      total: stats.totalQuestions,
+    })
   );
 
   header.appendChild(metaRow);
@@ -467,17 +496,16 @@ export function populatePrintDocument(mech) {
   if (undecidedCount > 0) {
     const notice = document.createElement("div");
     notice.className = "print-undecided-notice";
-    notice.textContent = `Note: ${undecidedCount} question${
-      undecidedCount === 1 ? " is" : "s are"
-    } still marked [UNDECIDED] below.`;
+    notice.textContent = t("pdfUndecidedNotice", { count: undecidedCount });
     header.appendChild(notice);
   }
 
   docWrap.appendChild(header);
 
-  // 2. Questions List (Official Decisions & UNDECIDED markers only)
+  // 2. Questions List (Official Decisions & Localized UNDECIDED markers only)
   const questionsList = document.createElement("div");
   questionsList.className = "print-questions";
+  const qPrefix = t("qPrefix");
 
   questions.forEach((q, idx) => {
     if (!q || !q.id) return;
@@ -491,7 +519,7 @@ export function populatePrintDocument(mech) {
 
     const qNum = document.createElement("span");
     qNum.className = "print-q-num";
-    qNum.textContent = `Q${idx + 1}`;
+    qNum.textContent = `${qPrefix}${idx + 1}`;
     qHead.appendChild(qNum);
 
     if (q.tag && q.tag.trim()) {
@@ -522,12 +550,16 @@ export function populatePrintDocument(mech) {
       decLine.className = "print-decision-line";
 
       const decStrong = document.createElement("strong");
-      decStrong.textContent = "Decision: ";
+      decStrong.textContent = `${t("pdfDecisionLabel")}: `;
 
       const decVal = document.createElement("span");
-      const label = phase.decision.optionLabel || "Final";
+      const rawLabel = phase.decision.optionLabel || "";
+      const displayLabel =
+        rawLabel === "Custom" ? t("customOptionLabel") : rawLabel;
       const choiceText = phase.decision.text || phase.decision.optionId || "";
-      decVal.textContent = `${label} — ${choiceText}`;
+      decVal.textContent = displayLabel
+        ? `${displayLabel} — ${choiceText}`
+        : choiceText;
 
       decLine.append(decStrong, decVal);
       box.appendChild(decLine);
@@ -536,20 +568,18 @@ export function populatePrintDocument(mech) {
         const noteP = document.createElement("p");
         noteP.className = "print-note";
         const noteStrong = document.createElement("strong");
-        noteStrong.textContent = "Note: ";
+        noteStrong.textContent = `${t("pdfNoteLabel")}: `;
         const noteVal = document.createElement("span");
         noteVal.textContent = phase.decision.note.trim();
         noteP.append(noteStrong, noteVal);
         box.appendChild(noteP);
       }
 
-      if (phase.decision.lockedBy) {
+      const attrText = formatDecisionAttribution(phase.decision);
+      if (attrText) {
         const attrP = document.createElement("p");
         attrP.className = "print-attribution";
-        attrP.textContent =
-          phase.decision.mode === "manual"
-            ? `Locked by ${phase.decision.lockedBy}`
-            : phase.decision.lockedBy;
+        attrP.textContent = attrText;
         box.appendChild(attrP);
       }
 
@@ -559,10 +589,10 @@ export function populatePrintDocument(mech) {
       undecidedBox.className = "print-undecided-box";
 
       const strong = document.createElement("strong");
-      strong.textContent = "[UNDECIDED]";
+      strong.textContent = t("pdfUndecidedTag");
 
       const stageSpan = document.createElement("span");
-      stageSpan.textContent = ` — ${getUndecidedStageLabel(phase)}`;
+      stageSpan.textContent = ` — ${getUndecidedStageLabelLocalized(phase)}`;
 
       undecidedBox.append(strong, stageSpan);
       qBlock.appendChild(undecidedBox);
@@ -587,7 +617,8 @@ export function exportMechanicToPdf(mech) {
   populatePrintDocument(mech);
 
   const originalTitle = document.title;
-  const mechTitle = mech.metadata.title || mech.metadata.id || "Mechanic";
+  const mechTitle =
+    mech.metadata.title || mech.metadata.id || t("pdfUntitledMechanic");
   document.title = `${mechTitle} - GDD`;
 
   let restored = false;

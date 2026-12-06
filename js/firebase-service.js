@@ -415,3 +415,56 @@ export function endRound1Batch(mechId, { toFinalize = [], toRound2 = [] }) {
   }
   return Promise.all(ops);
 }
+
+/**
+ * Subscribes to `claimedRoles` in Firebase Realtime Database.
+ */
+export function subscribeClaimedRoles(callback) {
+  if (!db) {
+    return () => {};
+  }
+  const claimsRef = ref(db, "claimedRoles");
+  return onValue(
+    claimsRef,
+    (snapshot) => {
+      callback(snapshot.val() || {});
+    },
+    (error) => {
+      console.error("Error subscribing to claimedRoles:", error);
+    }
+  );
+}
+
+/**
+ * Claims a role slot under `claimedRoles/<roleKey>` for this browser's clientId.
+ */
+export function claimRoleSlot(roleKey, { role, clientId }) {
+  if (!db || !roleKey) {
+    return Promise.resolve();
+  }
+  return set(ref(db, `claimedRoles/${roleKey}`), {
+    role,
+    clientId,
+    updatedAt: Date.now(),
+  });
+}
+
+/**
+ * Releases a claimed role slot under `claimedRoles/<roleKey>`.
+ */
+export function releaseRoleSlot(roleKey) {
+  if (!db || !roleKey) {
+    return Promise.resolve();
+  }
+  return remove(ref(db, `claimedRoles/${roleKey}`));
+}
+
+/**
+ * Clears all active role slot claims (Admin action inside Manage Roles).
+ */
+export function clearAllRoleClaims() {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return remove(ref(db, "claimedRoles"));
+}

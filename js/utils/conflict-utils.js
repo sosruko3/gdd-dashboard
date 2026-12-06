@@ -478,3 +478,56 @@ export function getMechanicStats(mech) {
     round2Questions,
   };
 }
+
+/**
+ * Scans all mechanics' votes, finalVotes, and comments and returns a Set
+ * of roleKey strings that have already participated in at least 1 vote or comment.
+ */
+export function getRolesUsedInMechanics(mechanicsObj) {
+  const usedKeys = new Set();
+  if (!mechanicsObj || typeof mechanicsObj !== "object") {
+    return usedKeys;
+  }
+
+  for (const mech of Object.values(mechanicsObj)) {
+    if (!mech || typeof mech !== "object") continue;
+
+    // Round 1 votes
+    if (mech.votes && typeof mech.votes === "object") {
+      for (const qVotes of Object.values(mech.votes)) {
+        if (!qVotes || typeof qVotes !== "object") continue;
+        for (const [roleKey, entry] of Object.entries(qVotes)) {
+          if (getSelectedOptionIds(entry).length > 0) {
+            usedKeys.add(roleKey);
+          }
+        }
+      }
+    }
+
+    // Round 2 finalVotes
+    if (mech.finalVotes && typeof mech.finalVotes === "object") {
+      for (const qFinalVotes of Object.values(mech.finalVotes)) {
+        if (!qFinalVotes || typeof qFinalVotes !== "object") continue;
+        for (const [roleKey, entry] of Object.entries(qFinalVotes)) {
+          if (entry && typeof entry.optionId === "string" && entry.optionId.trim()) {
+            usedKeys.add(roleKey);
+          }
+        }
+      }
+    }
+
+    // Comments
+    if (mech.comments && typeof mech.comments === "object") {
+      for (const qComments of Object.values(mech.comments)) {
+        if (!qComments || typeof qComments !== "object") continue;
+        for (const comment of Object.values(qComments)) {
+          if (comment && typeof comment.roleKey === "string" && comment.roleKey.trim()) {
+            usedKeys.add(comment.roleKey.trim());
+          }
+        }
+      }
+    }
+  }
+
+  return usedKeys;
+}

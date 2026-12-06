@@ -843,3 +843,121 @@
   line-height: 1.5;
   resize: vertical;
 }
+
+/* Phase 6: Mobile Ergonomics Polish */
+@media (max-width: 768px) {
+  .mechanic-hero-body {
+    padding: 16px;
+  }
+
+  .mech-action-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .mech-action-group {
+    width: 100%;
+  }
+
+  .mech-action-group .btn {
+    flex: 1 1 auto;
+    min-height: 42px;
+  }
+
+  .question-filter-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .question-filter-bar .pill {
+    flex-shrink: 0;
+  }
+
+  .question-card {
+    padding: 16px;
+  }
+
+  .option-btn {
+    flex-direction: column;
+    gap: 8px;
+    min-height: 44px;
+    padding: 12px;
+  }
+
+  .option-voters {
+    max-width: 100%;
+    justify-content: flex-start;
+    padding-left: 36px;
+  }
+
+  .comments-toggle-btn,
+  .vote-history-toggle,
+  .manual-lock-toggle {
+    min-height: 44px;
+  }
+
+  .custom-input-row .btn,
+  .comment-form .btn,
+  .manual-lock-row .btn {
+    min-height: 44px;
+  }
+
+  .tdd-textarea {
+    min-height: 240px;
+  }
+}
+
+@media (max-width: 480px) {
+  .mechanic-hero-top {
+    gap: 10px;
+  }
+
+  .mechanic-hero-icon {
+    width: 44px;
+    height: 44px;
+    font-size: 1.4rem;
+  }
+
+  .custom-option-panel {
+    padding: 0 12px 12px 12px;
+  }
+
+  .custom-input-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .custom-input-row .text-input,
+  .custom-input-row .btn {
+    width: 100%;
+  }
+
+  .comment-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .comment-form .text-input,
+  .comment-form .btn {
+    width: 100%;
+  }
+
+  .manual-lock-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .manual-lock-row .select-input,
+  .manual-lock-row .text-input,
+  .manual-lock-row .btn {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .option-voters {
+    padding-left: 0;
+  }
+}

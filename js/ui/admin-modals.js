@@ -1,8 +1,10 @@
 import { DEFAULT_ROLES, state } from "../state.js";
+import { t } from "../i18n.js";
 import {
   saveMechanicMetadata,
   updateMechanicInfo,
   saveRoles,
+  clearAllRoleClaims,
 } from "../firebase-service.js";
 import {
   slugifyId,
@@ -50,7 +52,7 @@ function mountModal({ title, large = false }) {
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "btn btn-ghost modal-close";
-  closeBtn.setAttribute("aria-label", "Close modal");
+  closeBtn.setAttribute("aria-label", t("closeModalAria"));
   closeBtn.textContent = "×";
 
   header.append(heading, closeBtn);
@@ -119,11 +121,11 @@ function parseTagsInput(raw) {
 export function openConfirmModal({
   title,
   message,
-  confirmLabel = "Confirm",
+  confirmLabel,
   danger = false,
   onConfirm,
 }) {
-  const modal = mountModal({ title: title || "Confirm Action" });
+  const modal = mountModal({ title: title || t("confirmActionDefaultTitle") });
   if (!modal) return;
 
   const msgEl = document.createElement("p");
@@ -140,20 +142,20 @@ export function openConfirmModal({
   const cancelBtn = document.createElement("button");
   cancelBtn.type = "button";
   cancelBtn.className = "btn btn-ghost";
-  cancelBtn.textContent = "Cancel";
+  cancelBtn.textContent = t("cancelBtn");
   cancelBtn.addEventListener("click", modal.close);
 
   const confirmBtn = document.createElement("button");
   confirmBtn.type = "button";
   confirmBtn.className = danger ? "btn btn-danger" : "btn btn-primary";
-  confirmBtn.textContent = confirmLabel;
+  confirmBtn.textContent = confirmLabel || t("confirmBtn");
 
   confirmBtn.addEventListener("click", async () => {
     errorBox.textContent = "";
     confirmBtn.disabled = true;
     cancelBtn.disabled = true;
     const originalLabel = confirmBtn.textContent;
-    confirmBtn.textContent = "Working...";
+    confirmBtn.textContent = t("workingLabel");
 
     try {
       if (typeof onConfirm === "function") {
@@ -161,7 +163,7 @@ export function openConfirmModal({
       }
       modal.close();
     } catch (error) {
-      errorBox.textContent = error?.message || "Action failed. Please try again.";
+      errorBox.textContent = error?.message || t("actionFailedError");
       confirmBtn.disabled = false;
       cancelBtn.disabled = false;
       confirmBtn.textContent = originalLabel;
@@ -179,7 +181,7 @@ export function openConfirmModal({
 export function openMechanicFormModal(existingMeta = null) {
   const isEdit = Boolean(existingMeta);
   const modal = mountModal({
-    title: isEdit ? "Edit Mechanic Info" : "Create Draft Mechanic",
+    title: isEdit ? t("editMechanicModalTitle") : t("createDraftModalTitle"),
     large: true,
   });
   if (!modal) return;
@@ -192,12 +194,12 @@ export function openMechanicFormModal(existingMeta = null) {
   titleGroup.className = "form-group";
   const titleLabel = document.createElement("label");
   titleLabel.htmlFor = "mech-title-input";
-  titleLabel.textContent = "Title *";
+  titleLabel.textContent = t("fieldTitleLabel");
   const titleInput = document.createElement("input");
   titleInput.id = "mech-title-input";
   titleInput.type = "text";
   titleInput.className = "text-input";
-  titleInput.placeholder = "e.g. Jump & Air Control";
+  titleInput.placeholder = t("fieldTitlePlaceholder");
   titleInput.value = existingMeta?.title || "";
   titleInput.required = true;
   titleGroup.append(titleLabel, titleInput);
@@ -207,21 +209,19 @@ export function openMechanicFormModal(existingMeta = null) {
   idGroup.className = "form-group";
   const idLabel = document.createElement("label");
   idLabel.htmlFor = "mech-id-input";
-  idLabel.textContent = "ID Slug *";
+  idLabel.textContent = t("fieldIdLabel");
   const idInput = document.createElement("input");
   idInput.id = "mech-id-input";
   idInput.type = "text";
   idInput.className = "text-input mono";
-  idInput.placeholder = "jump-air-control";
+  idInput.placeholder = t("fieldIdPlaceholder");
   idInput.value = existingMeta?.id || "";
   if (isEdit) {
     idInput.readOnly = true;
   }
   const idHint = document.createElement("span");
   idHint.className = "form-hint";
-  idHint.textContent = isEdit
-    ? "ID slug cannot be changed after creation."
-    : "Auto-generated from title. Lowercase letters, numbers, and hyphens only.";
+  idHint.textContent = isEdit ? t("fieldIdEditHint") : t("fieldIdCreateHint");
   idGroup.append(idLabel, idInput, idHint);
 
   let idManuallyEdited = isEdit;
@@ -241,12 +241,12 @@ export function openMechanicFormModal(existingMeta = null) {
   descGroup.className = "form-group";
   const descLabel = document.createElement("label");
   descLabel.htmlFor = "mech-desc-input";
-  descLabel.textContent = "Description";
+  descLabel.textContent = t("fieldDescLabel");
   const descInput = document.createElement("textarea");
   descInput.id = "mech-desc-input";
   descInput.className = "textarea-input";
   descInput.rows = 3;
-  descInput.placeholder = "Short summary of what this mechanic covers...";
+  descInput.placeholder = t("fieldDescPlaceholder");
   descInput.value = existingMeta?.description || "";
   descGroup.append(descLabel, descInput);
 
@@ -259,7 +259,7 @@ export function openMechanicFormModal(existingMeta = null) {
   iconGroup.className = "form-group";
   const iconLabel = document.createElement("label");
   iconLabel.htmlFor = "mech-icon-input";
-  iconLabel.textContent = "Icon";
+  iconLabel.textContent = t("fieldIconLabel");
   const iconInput = document.createElement("input");
   iconInput.id = "mech-icon-input";
   iconInput.type = "text";
@@ -273,7 +273,7 @@ export function openMechanicFormModal(existingMeta = null) {
     presetBtn.type = "button";
     presetBtn.className = "emoji-preset-btn";
     presetBtn.textContent = emoji;
-    presetBtn.setAttribute("aria-label", `Use icon ${emoji}`);
+    presetBtn.setAttribute("aria-label", t("useIconAria", { emoji }));
     presetBtn.addEventListener("click", () => {
       iconInput.value = emoji;
     });
@@ -286,7 +286,7 @@ export function openMechanicFormModal(existingMeta = null) {
   colorGroup.className = "form-group";
   const colorLabel = document.createElement("label");
   colorLabel.htmlFor = "mech-color-hex";
-  colorLabel.textContent = "Theme Color";
+  colorLabel.textContent = t("fieldColorLabel");
 
   const initialColor = HEX_COLOR_REGEX.test(existingMeta?.themeColor || "")
     ? existingMeta.themeColor.toLowerCase()
@@ -299,7 +299,7 @@ export function openMechanicFormModal(existingMeta = null) {
   colorPicker.type = "color";
   colorPicker.className = "color-picker";
   colorPicker.value = initialColor;
-  colorPicker.setAttribute("aria-label", "Pick theme color");
+  colorPicker.setAttribute("aria-label", t("pickColorAria"));
 
   const colorHexInput = document.createElement("input");
   colorHexInput.id = "mech-color-hex";
@@ -330,12 +330,12 @@ export function openMechanicFormModal(existingMeta = null) {
   tagsGroup.className = "form-group";
   const tagsLabel = document.createElement("label");
   tagsLabel.htmlFor = "mech-tags-input";
-  tagsLabel.textContent = "Tags (comma-separated)";
+  tagsLabel.textContent = t("fieldTagsLabel");
   const tagsInput = document.createElement("input");
   tagsInput.id = "mech-tags-input";
   tagsInput.type = "text";
   tagsInput.className = "text-input";
-  tagsInput.placeholder = "Movement, Core";
+  tagsInput.placeholder = t("fieldTagsPlaceholder");
   tagsInput.value = Array.isArray(existingMeta?.tags)
     ? existingMeta.tags.join(", ")
     : "";
@@ -345,7 +345,7 @@ export function openMechanicFormModal(existingMeta = null) {
   minVotersGroup.className = "form-group";
   const minVotersLabel = document.createElement("label");
   minVotersLabel.htmlFor = "mech-min-voters-input";
-  minVotersLabel.textContent = "Min Voters";
+  minVotersLabel.textContent = t("fieldMinVotersLabel");
   const minVotersInput = document.createElement("input");
   minVotersInput.id = "mech-min-voters-input";
   minVotersInput.type = "number";
@@ -367,13 +367,15 @@ export function openMechanicFormModal(existingMeta = null) {
   const cancelBtn = document.createElement("button");
   cancelBtn.type = "button";
   cancelBtn.className = "btn btn-ghost";
-  cancelBtn.textContent = "Cancel";
+  cancelBtn.textContent = t("cancelBtn");
   cancelBtn.addEventListener("click", modal.close);
 
   const submitBtn = document.createElement("button");
   submitBtn.type = "submit";
   submitBtn.className = "btn btn-primary";
-  submitBtn.textContent = isEdit ? "Save Changes" : "Create Draft";
+  submitBtn.textContent = isEdit
+    ? t("saveChangesBtn")
+    : t("createDraftSubmitBtn");
 
   actions.append(cancelBtn, submitBtn);
   form.append(
@@ -392,21 +394,20 @@ export function openMechanicFormModal(existingMeta = null) {
 
     const title = titleInput.value.trim();
     if (!title) {
-      errorBox.textContent = "Title is required.";
+      errorBox.textContent = t("errTitleRequired");
       titleInput.focus();
       return;
     }
 
     const id = isEdit ? existingMeta.id : slugifyId(idInput.value || title);
     if (!id) {
-      errorBox.textContent =
-        "ID slug must contain at least one letter or number.";
+      errorBox.textContent = t("errIdRequired");
       idInput.focus();
       return;
     }
 
     if (!isEdit && state.mechanics && state.mechanics[id]) {
-      errorBox.textContent = `A mechanic with ID '${id}' already exists. Choose another ID.`;
+      errorBox.textContent = t("errIdCollision", { id });
       idInput.focus();
       return;
     }
@@ -418,7 +419,7 @@ export function openMechanicFormModal(existingMeta = null) {
 
     const minVoters = Number(minVotersInput.value);
     if (!Number.isInteger(minVoters) || minVoters < 1) {
-      errorBox.textContent = "Min Voters must be an integer of at least 1.";
+      errorBox.textContent = t("errMinVotersInvalid");
       minVotersInput.focus();
       return;
     }
@@ -428,7 +429,7 @@ export function openMechanicFormModal(existingMeta = null) {
     const tags = parseTagsInput(tagsInput.value);
 
     submitBtn.disabled = true;
-    submitBtn.textContent = isEdit ? "Saving..." : "Creating...";
+    submitBtn.textContent = isEdit ? t("savingBtn") : t("creatingBtn");
 
     try {
       if (isEdit) {
@@ -440,7 +441,7 @@ export function openMechanicFormModal(existingMeta = null) {
           tags,
           minVoters,
         });
-        showToast(`Updated "${title}"`, "success");
+        showToast(t("updatedMechanicToast", { title }), "success");
       } else {
         await saveMechanicMetadata(id, {
           id,
@@ -454,13 +455,15 @@ export function openMechanicFormModal(existingMeta = null) {
           createdAt: Date.now(),
           questions: [],
         });
-        showToast(`Draft "${title}" created!`, "success");
+        showToast(t("createdDraftToast", { title }), "success");
       }
       modal.close();
     } catch (error) {
-      errorBox.textContent = error?.message || "Failed to save mechanic.";
+      errorBox.textContent = error?.message || t("errSaveMechanicFailed");
       submitBtn.disabled = false;
-      submitBtn.textContent = isEdit ? "Save Changes" : "Create Draft";
+      submitBtn.textContent = isEdit
+        ? t("saveChangesBtn")
+        : t("createDraftSubmitBtn");
     }
   });
 
@@ -474,8 +477,8 @@ export function openMechanicFormModal(existingMeta = null) {
 export function openUploadJsonModal(targetDraftMeta = null) {
   const modal = mountModal({
     title: targetDraftMeta
-      ? "Upload Questions JSON"
-      : "Upload New Mechanic JSON",
+      ? t("uploadQuestionsModalTitle")
+      : t("uploadNewMechanicModalTitle"),
     large: true,
   });
   if (!modal) return;
@@ -485,7 +488,10 @@ export function openUploadJsonModal(targetDraftMeta = null) {
   if (targetDraftMeta) {
     const targetInfo = document.createElement("p");
     targetInfo.className = "card-subtitle";
-    targetInfo.textContent = `Uploading questions into Draft: ${targetDraftMeta.title} (${targetDraftMeta.id})`;
+    targetInfo.textContent = t("uploadIntoDraftSubtitle", {
+      title: targetDraftMeta.title,
+      id: targetDraftMeta.id,
+    });
     modal.body.appendChild(targetInfo);
   }
 
@@ -494,15 +500,15 @@ export function openUploadJsonModal(targetDraftMeta = null) {
   dropzone.className = "dropzone";
   dropzone.tabIndex = 0;
   dropzone.setAttribute("role", "button");
-  dropzone.setAttribute("aria-label", "Choose or drop a JSON file");
+  dropzone.setAttribute("aria-label", t("dropzoneAria"));
 
   const dzTitle = document.createElement("span");
   dzTitle.className = "dropzone-title";
-  dzTitle.textContent = "Drop a .json file here, or click to browse";
+  dzTitle.textContent = t("dropzoneTitle");
 
   const dzHint = document.createElement("span");
   dzHint.className = "dropzone-hint";
-  dzHint.textContent = "Or paste raw JSON into the editor below";
+  dzHint.textContent = t("dropzoneHint");
 
   const fileInput = document.createElement("input");
   fileInput.type = "file";
@@ -518,13 +524,13 @@ export function openUploadJsonModal(targetDraftMeta = null) {
 
   const pasteLabel = document.createElement("label");
   pasteLabel.htmlFor = "upload-json-textarea";
-  pasteLabel.textContent = "JSON Payload";
+  pasteLabel.textContent = t("jsonPayloadLabel");
 
   const pasteInput = document.createElement("textarea");
   pasteInput.id = "upload-json-textarea";
   pasteInput.className = "textarea-input mono";
   pasteInput.rows = 8;
-  pasteInput.placeholder = '{ "title": "Jump & Air Control", "questions": [ ... ] }';
+  pasteInput.placeholder = '{ "title": "...", "questions": [ ... ] }';
 
   pasteGroup.append(pasteLabel, pasteInput);
 
@@ -544,13 +550,13 @@ export function openUploadJsonModal(targetDraftMeta = null) {
   const cancelBtn = document.createElement("button");
   cancelBtn.type = "button";
   cancelBtn.className = "btn btn-ghost";
-  cancelBtn.textContent = "Cancel";
+  cancelBtn.textContent = t("cancelBtn");
   cancelBtn.addEventListener("click", modal.close);
 
   const saveBtn = document.createElement("button");
   saveBtn.type = "button";
   saveBtn.className = "btn btn-primary";
-  saveBtn.textContent = "Save Mechanic";
+  saveBtn.textContent = t("saveMechanicBtn");
   saveBtn.disabled = true;
 
   actions.append(cancelBtn, saveBtn);
@@ -565,7 +571,7 @@ export function openUploadJsonModal(targetDraftMeta = null) {
       return;
     }
     const lead = document.createElement("strong");
-    lead.textContent = "Please fix the following issues:";
+    lead.textContent = t("jsonFixFollowing");
     const list = document.createElement("ul");
     list.className = "json-error-list";
     for (const msg of errors) {
@@ -601,13 +607,13 @@ export function openUploadJsonModal(targetDraftMeta = null) {
 
     const idChip = document.createElement("span");
     idChip.className = "mono";
-    idChip.textContent = `ID: ${meta.id}`;
+    idChip.textContent = t("jsonPreviewId", { id: meta.id });
 
     const qCountBadge = document.createElement("span");
     qCountBadge.className = "badge badge-success";
-    qCountBadge.textContent = `${meta.questions.length} question${
-      meta.questions.length === 1 ? "" : "s"
-    }`;
+    qCountBadge.textContent = t("jsonPreviewQuestions", {
+      count: meta.questions.length,
+    });
 
     metaRow.append(idChip, qCountBadge);
 
@@ -637,7 +643,7 @@ export function openUploadJsonModal(targetDraftMeta = null) {
     try {
       parsed = JSON.parse(trimmed);
     } catch (err) {
-      renderErrors([`Invalid JSON syntax: ${err.message}`]);
+      renderErrors([t("jsonSyntaxError", { message: err.message })]);
       return;
     }
 
@@ -649,14 +655,11 @@ export function openUploadJsonModal(targetDraftMeta = null) {
 
     const { metadata } = result;
 
-    // Overwrite protection for standalone uploads targeting an existing active mechanic
     if (!targetDraftMeta) {
       const existing = state.mechanics?.[metadata.id];
       const existingQuestions = existing?.metadata?.questions;
       if (Array.isArray(existingQuestions) && existingQuestions.length > 0) {
-        renderErrors([
-          `Mechanic '${metadata.id}' already has active questions. Use 'Clear Questions' on that card first, or change the ID in your JSON.`,
-        ]);
+        renderErrors([t("jsonOverwriteBlocked", { id: metadata.id })]);
         return;
       }
     }
@@ -671,10 +674,10 @@ export function openUploadJsonModal(targetDraftMeta = null) {
     try {
       const text = await file.text();
       pasteInput.value = text;
-      dzTitle.textContent = `Loaded file: ${file.name}`;
+      dzTitle.textContent = t("dropzoneLoadedFile", { name: file.name });
       validateRawText(text);
     } catch {
-      renderErrors(["Could not read the selected file."]);
+      renderErrors([t("jsonFileReadError")]);
     }
   }
 
@@ -719,22 +722,23 @@ export function openUploadJsonModal(targetDraftMeta = null) {
     renderErrors([]);
     saveBtn.disabled = true;
     cancelBtn.disabled = true;
-    saveBtn.textContent = "Saving...";
+    saveBtn.textContent = t("savingBtn");
 
     try {
       await saveMechanicMetadata(validatedMetadata.id, validatedMetadata);
       showToast(
-        `Saved "${validatedMetadata.title}" (${validatedMetadata.questions.length} question${
-          validatedMetadata.questions.length === 1 ? "" : "s"
-        })`,
+        t("savedMechanicToast", {
+          title: validatedMetadata.title,
+          count: validatedMetadata.questions.length,
+        }),
         "success"
       );
       modal.close();
     } catch (error) {
-      renderErrors([error?.message || "Failed to save mechanic to Firebase."]);
+      renderErrors([error?.message || t("saveMechanicFirebaseError")]);
       saveBtn.disabled = false;
       cancelBtn.disabled = false;
-      saveBtn.textContent = "Save Mechanic";
+      saveBtn.textContent = t("saveMechanicBtn");
     }
   });
 
@@ -743,18 +747,19 @@ export function openUploadJsonModal(targetDraftMeta = null) {
 }
 
 /**
- * Manage Roles modal: rename, remove, add, reset defaults, and save to Firebase.
+ * Manage Roles modal: rename, remove, add, reset defaults, clear role claims, and save.
  */
 export function openManageRolesModal() {
-  const modal = mountModal({ title: "Manage Team Roles", large: true });
+  const modal = mountModal({ title: t("manageRolesModalTitle"), large: true });
   if (!modal) return;
 
-  let draftRoles = [...(Array.isArray(state.roles) ? state.roles : DEFAULT_ROLES)];
+  let draftRoles = [
+    ...(Array.isArray(state.roles) ? state.roles : DEFAULT_ROLES),
+  ];
 
   const subtitle = document.createElement("p");
   subtitle.className = "card-subtitle";
-  subtitle.textContent =
-    "Customize the roles shown in the header dropdown for your team.";
+  subtitle.textContent = t("manageRolesSubtitle");
 
   const listEl = document.createElement("div");
   listEl.className = "role-editor-list";
@@ -765,13 +770,13 @@ export function openManageRolesModal() {
   const addInput = document.createElement("input");
   addInput.type = "text";
   addInput.className = "text-input";
-  addInput.placeholder = "New role name (e.g. Technical Artist)";
-  addInput.setAttribute("aria-label", "New role name");
+  addInput.placeholder = t("newRolePlaceholder");
+  addInput.setAttribute("aria-label", t("newRoleAria"));
 
   const addBtn = document.createElement("button");
   addBtn.type = "button";
   addBtn.className = "btn btn-ghost";
-  addBtn.textContent = "Add Role";
+  addBtn.textContent = t("addRoleBtn");
 
   addRow.append(addInput, addBtn);
 
@@ -789,7 +794,7 @@ export function openManageRolesModal() {
       input.type = "text";
       input.className = "text-input";
       input.value = roleName;
-      input.setAttribute("aria-label", `Role ${index + 1}`);
+      input.setAttribute("aria-label", t("roleIndexAria", { index: index + 1 }));
       input.addEventListener("input", () => {
         draftRoles[index] = input.value;
       });
@@ -798,7 +803,10 @@ export function openManageRolesModal() {
       removeBtn.type = "button";
       removeBtn.className = "btn btn-danger-ghost";
       removeBtn.textContent = "✕";
-      removeBtn.setAttribute("aria-label", `Remove role ${roleName || index + 1}`);
+      removeBtn.setAttribute(
+        "aria-label",
+        t("removeRoleAria", { role: roleName || index + 1 })
+      );
       removeBtn.addEventListener("click", () => {
         draftRoles.splice(index, 1);
         renderList();
@@ -813,7 +821,7 @@ export function openManageRolesModal() {
     errorBox.textContent = "";
     const trimmed = addInput.value.trim();
     if (!trimmed) {
-      errorBox.textContent = "Enter a role name before clicking Add Role.";
+      errorBox.textContent = t("errEnterRoleName");
       addInput.focus();
       return;
     }
@@ -821,7 +829,7 @@ export function openManageRolesModal() {
       (r) => r.trim().toLowerCase() === trimmed.toLowerCase()
     );
     if (exists) {
-      errorBox.textContent = `Role "${trimmed}" already exists.`;
+      errorBox.textContent = t("errRoleExists", { role: trimmed });
       addInput.focus();
       return;
     }
@@ -842,15 +850,38 @@ export function openManageRolesModal() {
   const actions = document.createElement("div");
   actions.className = "modal-actions-spread";
 
+  const leftGroup = document.createElement("div");
+  leftGroup.className = "modal-actions-group";
+
   const resetBtn = document.createElement("button");
   resetBtn.type = "button";
   resetBtn.className = "btn btn-ghost";
-  resetBtn.textContent = "Reset Defaults";
+  resetBtn.textContent = t("resetDefaultsBtn");
   resetBtn.addEventListener("click", () => {
     errorBox.textContent = "";
     draftRoles = [...DEFAULT_ROLES];
     renderList();
   });
+
+  const clearClaimsBtn = document.createElement("button");
+  clearClaimsBtn.type = "button";
+  clearClaimsBtn.className = "btn btn-danger-ghost";
+  clearClaimsBtn.textContent = t("clearRoleClaimsBtn");
+  clearClaimsBtn.setAttribute("data-clear-role-claims", "true");
+  clearClaimsBtn.addEventListener("click", () => {
+    openConfirmModal({
+      title: t("clearRoleClaimsTitle"),
+      message: t("clearRoleClaimsMessage"),
+      confirmLabel: t("clearRoleClaimsConfirm"),
+      danger: true,
+      onConfirm: async () => {
+        await clearAllRoleClaims();
+        showToast(t("clearRoleClaimsToast"), "info");
+      },
+    });
+  });
+
+  leftGroup.append(resetBtn, clearClaimsBtn);
 
   const rightGroup = document.createElement("div");
   rightGroup.className = "modal-actions-group";
@@ -858,13 +889,13 @@ export function openManageRolesModal() {
   const cancelBtn = document.createElement("button");
   cancelBtn.type = "button";
   cancelBtn.className = "btn btn-ghost";
-  cancelBtn.textContent = "Cancel";
+  cancelBtn.textContent = t("cancelBtn");
   cancelBtn.addEventListener("click", modal.close);
 
   const saveBtn = document.createElement("button");
   saveBtn.type = "button";
   saveBtn.className = "btn btn-primary";
-  saveBtn.textContent = "Save Roles";
+  saveBtn.textContent = t("saveRolesBtn");
 
   saveBtn.addEventListener("click", async () => {
     errorBox.textContent = "";
@@ -875,12 +906,12 @@ export function openManageRolesModal() {
     for (let i = 0; i < draftRoles.length; i += 1) {
       const val = String(draftRoles[i] ?? "").trim();
       if (!val) {
-        errorBox.textContent = `Role #${i + 1} cannot be empty. Fill it in or remove it.`;
+        errorBox.textContent = t("errEmptyRoleAt", { index: i + 1 });
         return;
       }
       const key = val.toLowerCase();
       if (seen.has(key)) {
-        errorBox.textContent = `Duplicate role name: "${val}". Role names must be unique.`;
+        errorBox.textContent = t("errDuplicateRole", { role: val });
         return;
       }
       seen.add(key);
@@ -888,30 +919,32 @@ export function openManageRolesModal() {
     }
 
     if (cleaned.length === 0) {
-      errorBox.textContent = "At least one role is required.";
+      errorBox.textContent = t("errAtLeastOneRole");
       return;
     }
 
     saveBtn.disabled = true;
     cancelBtn.disabled = true;
     resetBtn.disabled = true;
-    saveBtn.textContent = "Saving...";
+    clearClaimsBtn.disabled = true;
+    saveBtn.textContent = t("savingBtn");
 
     try {
       await saveRoles(cleaned);
-      showToast("Team roles updated!", "success");
+      showToast(t("rolesUpdatedToast"), "success");
       modal.close();
     } catch (error) {
-      errorBox.textContent = error?.message || "Failed to save roles.";
+      errorBox.textContent = error?.message || t("errSaveRolesFailed");
       saveBtn.disabled = false;
       cancelBtn.disabled = false;
       resetBtn.disabled = false;
-      saveBtn.textContent = "Save Roles";
+      clearClaimsBtn.disabled = false;
+      saveBtn.textContent = t("saveRolesBtn");
     }
   });
 
   rightGroup.append(cancelBtn, saveBtn);
-  actions.append(resetBtn, rightGroup);
+  actions.append(leftGroup, rightGroup);
 
   renderList();
   modal.body.append(subtitle, listEl, addRow, errorBox, actions);

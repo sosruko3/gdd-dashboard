@@ -1,5 +1,7 @@
 const STORAGE_KEY_ROLE = "gdd_selected_role";
 const STORAGE_KEY_THEME = "gdd_theme";
+const STORAGE_KEY_LANG = "gdd_lang";
+const STORAGE_KEY_CLIENT_ID = "gdd_client_id";
 
 export const DEFAULT_ROLES = [
   "Game Designer 1",
@@ -40,7 +42,23 @@ function writeStorage(key, value) {
   }
 }
 
-const initialTheme = readStorage(STORAGE_KEY_THEME, "dark") === "light" ? "light" : "dark";
+function getOrCreateClientId() {
+  const existing = readStorage(STORAGE_KEY_CLIENT_ID, "");
+  if (existing) {
+    return existing;
+  }
+  const generated =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `c_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+  writeStorage(STORAGE_KEY_CLIENT_ID, generated);
+  return generated;
+}
+
+const initialTheme =
+  readStorage(STORAGE_KEY_THEME, "dark") === "light" ? "light" : "dark";
+const initialLang =
+  readStorage(STORAGE_KEY_LANG, "tr") === "en" ? "en" : "tr";
 
 export const state = {
   firebaseReady: false,
@@ -51,6 +69,9 @@ export const state = {
   rolesSeededInDb: false,
   selectedRole: readStorage(STORAGE_KEY_ROLE, ""),
   theme: initialTheme,
+  lang: initialLang,
+  clientId: getOrCreateClientId(),
+  claimedRoles: {},
   route: { view: "home" },
   mechanics: {},
   mechanicsLoaded: false,
@@ -97,4 +118,24 @@ export function applyTheme(theme) {
 
 export function toggleTheme() {
   applyTheme(state.theme === "dark" ? "light" : "dark");
+}
+
+export function applyLanguage(lang) {
+  const normalized = lang === "en" ? "en" : "tr";
+  const changed = state.lang !== normalized;
+  state.lang = normalized;
+  document.documentElement.lang = normalized;
+  writeStorage(STORAGE_KEY_LANG, normalized);
+  document.title =
+    normalized === "en"
+      ? "GDD / TDD Decision Dashboard"
+      : "GDD / TDD Karar Paneli";
+
+  if (changed) {
+    notifyListeners();
+  }
+}
+
+export function toggleLanguage() {
+  applyLanguage(state.lang === "tr" ? "en" : "tr");
 }

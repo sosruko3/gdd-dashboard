@@ -1,4 +1,5 @@
 import { state, setState } from "../state.js";
+import { t } from "../i18n.js";
 import { navigate } from "../router.js";
 import {
   updateMechanicInfo,
@@ -17,7 +18,10 @@ import {
 } from "./admin-modals.js";
 
 function getMechanicList() {
-  const map = state.mechanics && typeof state.mechanics === "object" ? state.mechanics : {};
+  const map =
+    state.mechanics && typeof state.mechanics === "object"
+      ? state.mechanics
+      : {};
   return Object.entries(map).map(([mechId, record]) => {
     const rawMeta = record?.metadata || {};
     const questions = Array.isArray(rawMeta.questions) ? rawMeta.questions : [];
@@ -51,7 +55,10 @@ function getMechanicList() {
 async function copySampleJson() {
   const payload = JSON.stringify(SAMPLE_MECHANIC_JSON, null, 2);
   try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    if (
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === "function"
+    ) {
       await navigator.clipboard.writeText(payload);
     } else {
       const temp = document.createElement("textarea");
@@ -64,9 +71,9 @@ async function copySampleJson() {
       document.execCommand("copy");
       temp.remove();
     }
-    showToast("Sample mechanic JSON copied to clipboard!", "success");
+    showToast(t("sampleJsonCopiedToast"), "success");
   } catch {
-    showToast("Could not copy to clipboard.", "error");
+    showToast(t("copyClipboardErrorToast"), "error");
   }
 }
 
@@ -88,14 +95,11 @@ function renderBanner(bannerHost) {
   const body = document.createElement("span");
 
   if (!state.firebaseReady) {
-    title.textContent = "Firebase configuration required";
-    body.textContent =
-      state.firebaseError ||
-      "Update js/firebase-config.js with your Firebase project credentials to load mechanics.";
+    title.textContent = t("firebaseConfigRequiredTitle");
+    body.textContent = t("firebaseConfigRequiredBody");
   } else {
-    title.textContent = "Connecting to Firebase Realtime Database...";
-    body.textContent =
-      "Live data will appear automatically as soon as the connection is established.";
+    title.textContent = t("firebaseConnectingTitle");
+    body.textContent = t("firebaseConnectingBody");
   }
 
   banner.append(title, body);
@@ -115,7 +119,7 @@ function renderAdminBar(adminBarHost) {
 
   const label = document.createElement("span");
   label.className = "admin-toolbar-label";
-  label.textContent = "Admin Tools";
+  label.textContent = t("adminToolsLabel");
 
   const actions = document.createElement("div");
   actions.className = "admin-toolbar-actions";
@@ -123,25 +127,25 @@ function renderAdminBar(adminBarHost) {
   const createBtn = document.createElement("button");
   createBtn.type = "button";
   createBtn.className = "btn btn-primary";
-  createBtn.textContent = "+ Create Draft";
+  createBtn.textContent = t("createDraftBtn");
   createBtn.addEventListener("click", () => openMechanicFormModal(null));
 
   const uploadBtn = document.createElement("button");
   uploadBtn.type = "button";
   uploadBtn.className = "btn btn-ghost";
-  uploadBtn.textContent = "⬆ Upload JSON";
+  uploadBtn.textContent = t("uploadJsonBtn");
   uploadBtn.addEventListener("click", () => openUploadJsonModal(null));
 
   const rolesBtn = document.createElement("button");
   rolesBtn.type = "button";
   rolesBtn.className = "btn btn-ghost";
-  rolesBtn.textContent = "⚙ Manage Roles";
+  rolesBtn.textContent = t("manageRolesBtn");
   rolesBtn.addEventListener("click", () => openManageRolesModal());
 
   const copyBtn = document.createElement("button");
   copyBtn.type = "button";
   copyBtn.className = "btn btn-ghost";
-  copyBtn.textContent = "📋 Copy Sample JSON";
+  copyBtn.textContent = t("copySampleJsonBtn");
   copyBtn.addEventListener("click", () => {
     copySampleJson();
   });
@@ -164,7 +168,7 @@ function createFooterButton(label, className, onClick) {
 }
 
 function createMechanicCard(item) {
-  const { meta, stats, isDraft, totalQuestions, lockedCount } = item;
+  const { meta, stats, isDraft, totalQuestions } = item;
   const isAdmin = Boolean(state.adminUser);
 
   const card = document.createElement("article");
@@ -182,7 +186,9 @@ function createMechanicCard(item) {
   card.setAttribute("role", "button");
   card.setAttribute(
     "aria-label",
-    isDraft ? `${meta.title} (Draft)` : `Open ${meta.title}`
+    isDraft
+      ? t("draftCardAria", { title: meta.title })
+      : t("openCardAria", { title: meta.title })
   );
 
   const activateCard = () => {
@@ -190,10 +196,7 @@ function createMechanicCard(item) {
       if (isAdmin) {
         openUploadJsonModal(meta);
       } else {
-        showToast(
-          "This mechanic is still a Draft (awaiting questions).",
-          "info"
-        );
+        showToast(t("draftGuestToast"), "info");
       }
       return;
     }
@@ -244,10 +247,7 @@ function createMechanicCard(item) {
   const descEl = document.createElement("p");
   descEl.className = "mechanic-desc";
   descEl.textContent =
-    meta.description ||
-    (isDraft
-      ? "No description yet. Upload a questions JSON file to activate."
-      : "No description provided.");
+    meta.description || (isDraft ? t("draftNoDesc") : t("activeNoDesc"));
 
   body.append(head, descEl);
 
@@ -270,32 +270,40 @@ function createMechanicCard(item) {
   if (isDraft) {
     const statusBadge = document.createElement("span");
     statusBadge.className = "badge badge-warning";
-    statusBadge.textContent = "Draft — Awaiting Questions";
+    statusBadge.textContent = t("draftBadge");
     metaRow.appendChild(statusBadge);
   } else if (totalQuestions > 0 && stats.finalizedCount === totalQuestions) {
     const allFinalizedBadge = document.createElement("span");
     allFinalizedBadge.className = "badge badge-success";
-    allFinalizedBadge.textContent = `✅ All Finalized (${totalQuestions}/${totalQuestions})`;
+    allFinalizedBadge.textContent = t("allFinalizedBadge", {
+      done: totalQuestions,
+      total: totalQuestions,
+    });
     metaRow.appendChild(allFinalizedBadge);
   } else {
     const finalizedBadge = document.createElement("span");
     finalizedBadge.className = "badge badge-neutral";
-    finalizedBadge.textContent = `${stats.finalizedCount}/${totalQuestions} Finalized`;
+    finalizedBadge.textContent = t("finalizedProgressBadge", {
+      done: stats.finalizedCount,
+      total: totalQuestions,
+    });
     metaRow.appendChild(finalizedBadge);
 
     if (stats.round2Count > 0) {
       const round2Badge = document.createElement("span");
       round2Badge.className = "badge badge-round2";
-      round2Badge.textContent = `⚡ ${stats.round2Count} Round 2`;
+      round2Badge.textContent = t("round2CountBadge", {
+        count: stats.round2Count,
+      });
       metaRow.appendChild(round2Badge);
     }
 
     if (stats.conflictCount > 0) {
       const conflictBadge = document.createElement("span");
       conflictBadge.className = "badge badge-danger";
-      conflictBadge.textContent = `⚠ ${stats.conflictCount} Conflict${
-        stats.conflictCount > 1 ? "s" : ""
-      }`;
+      conflictBadge.textContent = t("conflictCountBadge", {
+        count: stats.conflictCount,
+      });
       metaRow.appendChild(conflictBadge);
     }
   }
@@ -303,7 +311,7 @@ function createMechanicCard(item) {
   if (meta.archived) {
     const archivedBadge = document.createElement("span");
     archivedBadge.className = "badge badge-neutral";
-    archivedBadge.textContent = "Archived";
+    archivedBadge.textContent = t("archivedBadge");
     metaRow.appendChild(archivedBadge);
   }
 
@@ -317,66 +325,72 @@ function createMechanicCard(item) {
 
     if (isDraft) {
       footer.appendChild(
-        createFooterButton("Upload JSON", "btn-primary", () => {
+        createFooterButton(t("cardUploadJsonBtn"), "btn-primary", () => {
           openUploadJsonModal(meta);
         })
       );
       footer.appendChild(
-        createFooterButton("Edit", "btn-ghost", () => {
+        createFooterButton(t("cardEditBtn"), "btn-ghost", () => {
           openMechanicFormModal(meta);
         })
       );
       footer.appendChild(
-        createFooterButton("Delete", "btn-danger-ghost", () => {
+        createFooterButton(t("cardDeleteBtn"), "btn-danger-ghost", () => {
           openConfirmModal({
-            title: "Delete Draft Mechanic",
-            message: `Permanently delete "${meta.title}" (${meta.id})? This action cannot be undone.`,
-            confirmLabel: "Delete",
+            title: t("deleteDraftTitle"),
+            message: t("deleteDraftMessage", {
+              title: meta.title,
+              id: meta.id,
+            }),
+            confirmLabel: t("deleteBtn"),
             danger: true,
             onConfirm: async () => {
               await deleteMechanic(meta.id);
-              showToast(`Deleted "${meta.title}"`, "info");
+              showToast(t("deletedMechanicToast", { title: meta.title }), "info");
             },
           });
         })
       );
     } else {
       footer.appendChild(
-        createFooterButton("Edit", "btn-ghost", () => {
+        createFooterButton(t("cardEditBtn"), "btn-ghost", () => {
           openMechanicFormModal(meta);
         })
       );
       footer.appendChild(
-        createFooterButton("Reset Votes", "btn-ghost", () => {
+        createFooterButton(t("cardResetVotesBtn"), "btn-ghost", () => {
           openConfirmModal({
-            title: "Reset All Votes & Decisions",
-            message: `Clear all votes, comments, and finalized decisions for "${meta.title}"? The ${totalQuestions} question(s) will be kept intact.`,
-            confirmLabel: "Reset Votes",
+            title: t("resetVotesTitle"),
+            message: t("resetVotesMessage", {
+              title: meta.title,
+              count: totalQuestions,
+            }),
+            confirmLabel: t("resetVotesConfirm"),
             danger: true,
             onConfirm: async () => {
               await resetMechanicVotes(meta.id);
-              showToast(`Reset votes for "${meta.title}"`, "success");
+              showToast(t("resetVotesToast", { title: meta.title }), "success");
             },
           });
         })
       );
       footer.appendChild(
-        createFooterButton("Clear Qs", "btn-ghost", () => {
+        createFooterButton(t("cardClearQsBtn"), "btn-ghost", () => {
           openConfirmModal({
-            title: "Clear Questions & Return to Draft",
-            message: `Remove all questions, votes, comments, and decisions from "${meta.title}" and return it to Draft state?`,
-            confirmLabel: "Clear Questions",
+            title: t("clearQsTitle"),
+            message: t("clearQsMessage", { title: meta.title }),
+            confirmLabel: t("clearQsConfirm"),
             danger: true,
             onConfirm: async () => {
               await clearMechanicQuestions(meta.id);
-              showToast(`"${meta.title}" returned to Draft`, "info");
+              showToast(t("clearedQsToast", { title: meta.title }), "info");
             },
           });
         })
       );
       footer.appendChild(
         createFooterButton(
-          meta.archived ? "Unarchive" : "Archive",
+          meta.archived ? t("cardUnarchiveBtn") : t("cardArchiveBtn"),
           "btn-ghost",
           async () => {
             const nextArchived = !meta.archived;
@@ -384,29 +398,29 @@ function createMechanicCard(item) {
               await updateMechanicInfo(meta.id, { archived: nextArchived });
               showToast(
                 nextArchived
-                  ? `Archived "${meta.title}"`
-                  : `Restored "${meta.title}"`,
+                  ? t("archivedMechanicToast", { title: meta.title })
+                  : t("restoredMechanicToast", { title: meta.title }),
                 "info"
               );
             } catch (error) {
-              showToast(
-                error?.message || "Could not update archive status.",
-                "error"
-              );
+              showToast(error?.message || t("archiveErrorToast"), "error");
             }
           }
         )
       );
       footer.appendChild(
-        createFooterButton("Delete", "btn-danger-ghost", () => {
+        createFooterButton(t("cardDeleteBtn"), "btn-danger-ghost", () => {
           openConfirmModal({
-            title: "Delete Mechanic",
-            message: `Permanently delete "${meta.title}" (${meta.id}) along with all its questions, votes, and decisions? This cannot be undone.`,
-            confirmLabel: "Delete",
+            title: t("deleteMechanicTitle"),
+            message: t("deleteMechanicMessage", {
+              title: meta.title,
+              id: meta.id,
+            }),
+            confirmLabel: t("deleteBtn"),
             danger: true,
             onConfirm: async () => {
               await deleteMechanic(meta.id);
-              showToast(`Deleted "${meta.title}"`, "info");
+              showToast(t("deletedMechanicToast", { title: meta.title }), "info");
             },
           });
         })
@@ -423,6 +437,7 @@ function createHomeShell() {
   const stack = document.createElement("div");
   stack.className = "dashboard-stack";
   stack.setAttribute("data-home-shell", "true");
+  stack.setAttribute("data-home-lang", state.lang);
 
   const bannerHost = document.createElement("div");
   bannerHost.id = "home-banner";
@@ -445,8 +460,8 @@ function createHomeShell() {
   searchInput.id = "home-search-input";
   searchInput.type = "search";
   searchInput.className = "text-input search-input";
-  searchInput.placeholder = "Search mechanics...";
-  searchInput.setAttribute("aria-label", "Search mechanics");
+  searchInput.placeholder = t("searchPlaceholder");
+  searchInput.setAttribute("aria-label", t("searchAria"));
   searchInput.value = state.searchQuery || "";
   searchInput.addEventListener("input", (event) => {
     setState({ searchQuery: event.target.value });
@@ -467,11 +482,12 @@ function createHomeShell() {
 
 /**
  * Renders (or updates in-place) the Home Dashboard inside `container`.
- * Preserves #home-search-input DOM node and focus across live updates.
+ * Preserves #home-search-input DOM node and focus across live Firebase updates,
+ * and cleanly remounts when state.lang switches between TR and EN.
  */
 export function renderHomeView(container) {
   let shell = container.querySelector('[data-home-shell="true"]');
-  if (!shell) {
+  if (!shell || shell.getAttribute("data-home-lang") !== state.lang) {
     shell = createHomeShell();
     container.replaceChildren(shell);
   }
@@ -494,7 +510,6 @@ export function renderHomeView(container) {
   const allItems = getMechanicList();
   const archivedCount = allItems.filter((item) => item.meta.archived).length;
 
-  // Mechanics visible under current archive toggle (used for tags & grid)
   const visibilityFiltered = allItems.filter((item) =>
     state.showArchived ? true : !item.meta.archived
   );
@@ -513,10 +528,9 @@ export function renderHomeView(container) {
     a.localeCompare(b, undefined, { sensitivity: "base" })
   );
 
-  // Fallback to "ALL" if activeTag no longer exists
   const activeTagValid =
     state.activeTag === "ALL" ||
-    sortedTags.some((t) => t.toLowerCase() === state.activeTag.toLowerCase());
+    sortedTags.some((tag) => tag.toLowerCase() === state.activeTag.toLowerCase());
   const effectiveTag = activeTagValid ? state.activeTag : "ALL";
   if (!activeTagValid && state.activeTag !== "ALL") {
     state.activeTag = "ALL";
@@ -526,9 +540,8 @@ export function renderHomeView(container) {
   filterPillsHost.replaceChildren();
   const allPill = document.createElement("button");
   allPill.type = "button";
-  allPill.className =
-    effectiveTag === "ALL" ? "pill pill-active" : "pill";
-  allPill.textContent = "All";
+  allPill.className = effectiveTag === "ALL" ? "pill pill-active" : "pill";
+  allPill.textContent = t("filterAll");
   allPill.addEventListener("click", () => {
     setState({ activeTag: "ALL" });
   });
@@ -548,7 +561,7 @@ export function renderHomeView(container) {
     filterPillsHost.appendChild(pill);
   }
 
-  // Render Show Archived toggle if archivedCount > 0
+  // Render Show/Hide Archived toggle if archivedCount > 0
   archivedToggleWrap.replaceChildren();
   if (archivedCount > 0) {
     const archiveToggleBtn = document.createElement("button");
@@ -556,7 +569,9 @@ export function renderHomeView(container) {
     archiveToggleBtn.className = state.showArchived
       ? "pill pill-active"
       : "pill";
-    archiveToggleBtn.textContent = `Show Archived (${archivedCount})`;
+    archiveToggleBtn.textContent = state.showArchived
+      ? t("hideArchivedBtn", { count: archivedCount })
+      : t("showArchivedBtn", { count: archivedCount });
     archiveToggleBtn.addEventListener("click", () => {
       setState({ showArchived: !state.showArchived });
     });
@@ -571,10 +586,10 @@ export function renderHomeView(container) {
     loadingCard.className = "empty-state";
     const title = document.createElement("h2");
     title.className = "empty-state-title";
-    title.textContent = "Loading mechanics...";
+    title.textContent = t("loadingMechanicsTitle");
     const desc = document.createElement("p");
     desc.className = "empty-state-desc";
-    desc.textContent = "Syncing dashboard data from Firebase Realtime Database.";
+    desc.textContent = t("loadingMechanicsDesc");
     loadingCard.append(title, desc);
     gridHost.appendChild(loadingCard);
     return;
@@ -584,7 +599,7 @@ export function renderHomeView(container) {
   const filtered = visibilityFiltered.filter((item) => {
     if (effectiveTag !== "ALL") {
       const hasTag = item.meta.tags.some(
-        (t) => t.toLowerCase() === effectiveTag.toLowerCase()
+        (tag) => tag.toLowerCase() === effectiveTag.toLowerCase()
       );
       if (!hasTag) return false;
     }
@@ -604,7 +619,6 @@ export function renderHomeView(container) {
     return true;
   });
 
-  // Sort: Active (non-archived) -> Drafts (non-archived) -> Archived; within each by createdAt desc
   const getGroupRank = (item) => {
     if (item.meta.archived) return 2;
     return item.isDraft ? 1 : 0;
@@ -632,17 +646,18 @@ export function renderHomeView(container) {
     const hasActiveFilters =
       effectiveTag !== "ALL" ||
       query.length > 0 ||
-      (!state.showArchived && archivedCount > 0 && allItems.length === archivedCount);
+      (!state.showArchived &&
+        archivedCount > 0 &&
+        allItems.length === archivedCount);
 
     if (allItems.length === 0) {
-      title.textContent = "No mechanics yet";
+      title.textContent = t("noMechanicsTitle");
       desc.textContent = state.adminUser
-        ? "Create a Draft mechanic or upload a questions JSON file using the Admin toolbar above."
-        : "Sign in as Admin to create drafts or upload mechanic question sets.";
+        ? t("noMechanicsAdminDesc")
+        : t("noMechanicsGuestDesc");
     } else {
-      title.textContent = "No matching mechanics";
-      desc.textContent =
-        "Try adjusting your search query, tag filter, or archived visibility.";
+      title.textContent = t("noMatchingMechanicsTitle");
+      desc.textContent = t("noMatchingMechanicsDesc");
     }
 
     empty.append(icon, title, desc);
@@ -651,13 +666,15 @@ export function renderHomeView(container) {
       const clearBtn = document.createElement("button");
       clearBtn.type = "button";
       clearBtn.className = "btn btn-ghost";
-      clearBtn.textContent = "Clear Filters";
+      clearBtn.textContent = t("clearFiltersBtn");
       clearBtn.addEventListener("click", () => {
         setState({
           activeTag: "ALL",
           searchQuery: "",
           showArchived:
-            !state.showArchived && archivedCount > 0 && allItems.length === archivedCount
+            !state.showArchived &&
+            archivedCount > 0 &&
+            allItems.length === archivedCount
               ? true
               : state.showArchived,
         });
