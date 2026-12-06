@@ -1,0 +1,1353 @@
+{
+  "claimedRoles": {
+    "level-designer-2": {
+      "clientId": "9cc07d7e-2aef-46c0-8f1e-8b78f5f7877d",
+      "role": "Level Designer 2",
+      "updatedAt": 1796564835504
+    },
+    "programmer-1": {
+      "clientId": "982bce2b-2c8d-43a1-92f2-3d5f8ae8f3fd",
+      "role": "Programmer 1",
+      "updatedAt": 1796564791173
+    }
+  },
+  "mechanics": {
+    "jump-mechanic": {
+      "metadata": {
+        "archived": false,
+        "createdAt": 1796561605787,
+        "description": "Temel dikey hareket, coyote time, hava kontrolü ve zıplama tolerans parametreleri.",
+        "icon": "🚀",
+        "id": "jump-mechanic",
+        "minVoters": 2,
+        "questions": [
+          {
+            "description": "Oyuncu havadayken zıplama tuşunu erken bıraktığında yukarı çıkışın nasıl kesileceğini belirler.",
+            "id": "q1",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Sabit yükseklik (Tuşa basıldığı an her zaman maksimum yüksekliğe çıkar)"
+              },
+              {
+                "id": "optB",
+                "text": "Anında kesilme / Jump Cut (Tuş bırakıldığı an dikey hız sıfırlanır)"
+              },
+              {
+                "id": "optC",
+                "text": "Kademeli sönümlenme / Ekstra yerçekimi (Tuş bırakıldığında yerçekimi artarak yumuşak bir tepe oluşturur)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Değişken Zıplama Yüksekliği (Variable Jump Height) nasıl çalışmalı?"
+          },
+          {
+            "description": "Karakter havadayken oyuncunun sağ/sol yön tuşlarıyla hareket yönünü ne kadar hızlı değiştirebileceğini belirler.",
+            "id": "q2",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Tam kontrol (Yerdeki ile %100 aynı çeviklikte ivmelenme ve dönme)"
+              },
+              {
+                "id": "optB",
+                "text": "Dengeli / Kısıtlı kontrol (Yerdekine göre daha yavaş ivmelenir, örn: %60 güç)"
+              },
+              {
+                "id": "optC",
+                "text": "Kilitli yörünge (Zıpladığı andaki hız korunur, havada yön tuşları etki etmez)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Havada yatay yön değiştirme (Air Steering) ne kadar keskin olmalı?"
+          },
+          {
+            "description": "Havada ilerlerken oyuncu hiçbir yön tuşuna basmazsa momentumun nasıl sönümleneceğini belirler.",
+            "id": "q3",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Anında durur (Yatay hareket kesilir ve dikey düşer)"
+              },
+              {
+                "id": "optB",
+                "text": "Kendi momentumuyla süzülür (Hızını büyük ölçüde korur)"
+              },
+              {
+                "id": "optC",
+                "text": "Yumuşak hava sürtünmesi (Yavaşça yatay hızını kaybederek durur)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Yön tuşu bırakıldığında karakter havada nasıl durmalı?"
+          },
+          {
+            "description": "Oyuncu zıplama tuşuna bastığı an karakterin yerden kesilme süresini kontrol eder.",
+            "id": "q4",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Anında (0 gecikme ile doğrudan yükselmeye başlar)"
+              },
+              {
+                "id": "optB",
+                "text": "Çok kısa hazırlık / Pre-jump (1-3 karelik çömelme animasyonu sonrası yerden kesilir)"
+              },
+              {
+                "id": "optC",
+                "text": "Hıza bağlı gecikme (Dururken anında, koşarken hafif gecikmeli zıplar)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Zıplama tepki zamanlaması nasıl hissettirmeli?"
+          },
+          {
+            "description": "Zıplamanın en tepe noktasında yerçekimi ve hızın nasıl davranacağını belirler.",
+            "id": "q5",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Standart parabol (Ekstra etki yok, yükselme ve düşüş kesintisiz devam eder)"
+              },
+              {
+                "id": "optB",
+                "text": "Tepede asılı kalma / Apex Hang (Tepe noktasında yerçekimi kısa süreliğine azalır)"
+              },
+              {
+                "id": "optC",
+                "text": "Tepe hızı desteği (Tepe noktasında yatay hareket hızı bir miktar artar)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Zıplama tepesi hissi (Apex Behavior) nasıl olmalı?"
+          },
+          {
+            "description": "Tepe noktasını geçtikten sonra düşüş evresindeki yerçekiminin, çıkışa kıyasla durumunu belirler.",
+            "id": "q6",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Simetrik (Çıkış hızı ile düşüş hızı ve yerçekimi aynıdır)"
+              },
+              {
+                "id": "optB",
+                "text": "Ağır düşüş / Heavy Fall (Düşüşteki yerçekimi daha yüksektir, tok bir iniş hissi verir)"
+              },
+              {
+                "id": "optC",
+                "text": "Süzülen düşüş / Floaty Fall (Düşüş yerçekimi daha düşüktür, karakter yavaşça iner)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Aşağı düşüş hızı ve yerçekimi asimetrisi nasıl hissettirmeli?"
+          },
+          {
+            "description": "Karakter yüksek bir yerden veya uzun süreli düşerken ulaşabileceği maksimum hızı belirler.",
+            "id": "q7",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Sınırsız hızlanma (Yere çarpana kadar hızlanmaya devam eder)"
+              },
+              {
+                "id": "optB",
+                "text": "Sabit hız limiti (Belirli bir hıza ulaştıktan sonra o hızda sabit kalır)"
+              },
+              {
+                "id": "optC",
+                "text": "Tuşla hızlı düşüş / Fast Fall (Aşağı tuşuna basıldığında normal limit aşılıp daha hızlı inilir)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Maksimum düşüş hızı limiti (Terminal Velocity) nasıl çalışmalı?"
+          },
+          {
+            "description": "Dururken zıplamak ile maksimum hızda koşarken zıplamak arasındaki farkı belirler.",
+            "id": "q8",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Yatay hız korunur, dikey aynı kalır (Zıplama yüksekliği değişmez)"
+              },
+              {
+                "id": "optB",
+                "text": "Koşarken daha yükseğe zıplar (Yatay hız arttıkça zıplama yüksekliği de artar)"
+              },
+              {
+                "id": "optC",
+                "text": "Sabit zıplama hızı (Ne kadar hızlı koşarsa koşsun, havada sabit bir hız limitine çekilir)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Koşma hızının zıplamaya etkisi olmalı mı?"
+          },
+          {
+            "description": "Yerden kesildikten sonra havada tekrar zıplama mekaniğinin temel kuralı.",
+            "id": "q9",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Hayır, tek zıplama (Yere değene kadar tekrar zıplayamaz)"
+              },
+              {
+                "id": "optB",
+                "text": "Evet, Çift Zıplama (Havada +1 kez daha zıplayabilir)"
+              },
+              {
+                "id": "optC",
+                "text": "Evet, Çoklu Zıplama (Belirlenen sayıda, örn: 2 veya 3 kez zıplayabilir)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Havada ekstra zıplama hakkı (Double/Multi Jump) bulunmalı mı?"
+          },
+          {
+            "description": "Coyote time geçtikten sonra, karakter sadece yürüyerek boşluğa düştüğünde havadaki zıplama hakkı durumunu belirler.",
+            "id": "q10",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Hiç zıplayamaz (Yere değmediği için hak tamamen gider)"
+              },
+              {
+                "id": "optB",
+                "text": "1 zıplama hakkını kullanabilir (Çift zıplama varsa ilk hak yanar, ikincisi kalır)"
+              },
+              {
+                "id": "optC",
+                "text": "Tam zıplama hakkı durur (Boşluğa düşse bile ilk hakkını istediği an kullanabilir)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Platformdan yürüyerek düşüldüğünde (Zıplamadan) zıplama hakkı nasıl işler?"
+          },
+          {
+            "description": "Çift zıplama mevcutsa, ikinci zıplamanın ilkine kıyasla yüksekliğini ve düşüş hızını nasıl etkileyeceğini belirler.",
+            "id": "q11",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "İlk zıplamayla birebir aynı güçtedir"
+              },
+              {
+                "id": "optB",
+                "text": "Daha alçaktır (Örn: %80 güçte) ve mevcut düşüş hızını sıfırlar"
+              },
+              {
+                "id": "optC",
+                "text": "Mevcut düşüş hızından etkilenir (Çok hızlı düşüyorsa yükselemez)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "PARAMETRE",
+            "text": "İkinci (Havada) zıplamanın gücü ve davranışı nasıl olmalı?"
+          },
+          {
+            "description": "Havada kullanılan Çift Zıplama / Dash gibi yetenekleri hangi durumların sıfırlayacağını belirler.",
+            "id": "q12",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Sadece ayaklar güvenli bir zemine değdiğinde"
+              },
+              {
+                "id": "optB",
+                "text": "Zemine değdiğinde + duvara tutunduğunda (Wall/Ledge Grab)"
+              },
+              {
+                "id": "optC",
+                "text": "Zemine değdiğinde + havadaki düşmanlara vurduğunda (Pogo/Bounce)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Zıplama (ve hava) haklarının yenilenme koşulları nelerdir?"
+          },
+          {
+            "description": "Karakter platformun kenarından boşluğa adım attıktan sonraki o kısacık sürede normal zıplama yapıp yapamayacağını kontrol eder.",
+            "id": "q13",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Hayır, ayak yerden kesildiği an zemin zıplaması biter"
+              },
+              {
+                "id": "optB",
+                "text": "Evet, kısa bir tolerans penceresi (0.10 - 0.15 sn) içinde normal zıplama yapar"
+              },
+              {
+                "id": "optC",
+                "text": "Evet, ancak bu toleranslı zıplama normalinden biraz daha alçak olur"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Coyote Time (Kenardan Düştükten Sonra Zıplama Toleransı) nasıl çalışmalı?"
+          },
+          {
+            "description": "Karakter yere inmeden hemen önce oyuncu zıplama tuşuna basarsa komutun hafızaya alınmasını belirler.",
+            "id": "q14",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Hiçbir şey olmaz; oyuncu tam yere indikten sonra tuşa tekrar basmalıdır"
+              },
+              {
+                "id": "optB",
+                "text": "Yere değmeden kısa süre (0.10 - 0.15 sn) önce basılırsa komut hafızaya alınır ve temas anında otomatik zıplar"
+              },
+              {
+                "id": "optC",
+                "text": "Hafızaya alınır ancak yere temas anında tuş hala basılıysa zıplar, bırakılmışsa eylem iptal olur"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Jump Buffering (Erken Tuş Basımı Hafızası) penceresi ne olmalı?"
+          },
+          {
+            "description": "Karakter yukarı zıplarken kafasının sadece dış/uç kenarı platform köşesine takılırsa sistemin nasıl düzelteceğini belirler.",
+            "id": "q15",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Düzeltme yok, kafası çarpar ve yukarı çıkışı tamamen durarak dikey düşer"
+              },
+              {
+                "id": "optB",
+                "text": "Otomatik yana kaydırma (Karakter köşeden sıyrılıp yukarı çıkmaya devam eder)"
+              },
+              {
+                "id": "optC",
+                "text": "Kafa çarptığı an otomatik olarak kenara tutunma (Ledge Grab) durumuna geçer"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Kafa Çarpma Köşe Düzeltmesi (Head Corner Correction) nasıl işler?"
+          },
+          {
+            "description": "Zıplamanın sonunda ayaklar platform yüzeyinin çok az (0.1 - 0.25m) altında kalırsa duvara çarpmayı nasıl engelleyeceğini belirler.",
+            "id": "q16",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Tolerans yok, duvara çarpıp düşer"
+              },
+              {
+                "id": "optB",
+                "text": "Karakter akışı bozmadan otomatik olarak platformun üstüne (Step-Up) atılır"
+              },
+              {
+                "id": "optC",
+                "text": "Otomatik tırmanma değil, tutunma (Ledge Hang) pozisyonuna geçer"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Ayak Takılma Toleransı / Step-Up (Ledge Correction) yüksekliği nedir?"
+          },
+          {
+            "description": "Alttan içinden geçilebilen platformlardan aşağı düşme komutunu tanımlar.",
+            "id": "q17",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Aşağı inmek için 'Aşağı + Zıpla' tuşlarına basılır"
+              },
+              {
+                "id": "optB",
+                "text": "Sadece 'Aşağı' yön tuşuna bir süre basılı tutmak yeterlidir"
+              },
+              {
+                "id": "optC",
+                "text": "Aşağı inme özelliği yoktur, sadece kenarından yürüyerek düşülebilir"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Tek Yönlü Platformlarda (One-Way Platforms) zıplama ve inme nasıl çalışır?"
+          },
+          {
+            "description": "Yokuşta dururken zıplandığında, zıplamanın dikey açısını kontrol eder.",
+            "id": "q18",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Dünya eksenine (World Up) göre tam dikey / dümdüz yukarı zıplar"
+              },
+              {
+                "id": "optB",
+                "text": "Yüzeyin normaline (dik açısına) doğru eğimli fırlatır (yokuş aşağı ise ileri atar)"
+              },
+              {
+                "id": "optC",
+                "text": "Çok dik eğimlerde zıplamaya izin verilmez, sadece kayar"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Eğimli Yüzeylerde (Slopes) zıplama vektörü nasıl hesaplanmalı?"
+          },
+          {
+            "description": "Karakter hareket eden bir platformdan zıpladığında, platformun hızının karaktere eklenip eklenmeyeceğini belirler.",
+            "id": "q19",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Tamamen aktarılır (Platform yukarı veya sağa gidiyorsa ekstra hız kazanır)"
+              },
+              {
+                "id": "optB",
+                "text": "Sadece yatay hız aktarılır, dikey aktarılmaz"
+              },
+              {
+                "id": "optC",
+                "text": "Hız aktarılmaz (Platformdan ayrıldığı an platform hızını kaybeder)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Hareketli Platformlardan zıplarken momentum aktarımı nasıl olur?"
+          },
+          {
+            "description": "3D motor içindeki 2.5D perspektifte, çarpışmaların karakteri öne/arkaya itmemesi için kilit mekanizmasını belirler.",
+            "id": "q20",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Z ekseni her karede (Update) koda gömülü sabit bir değere sıfırlanır"
+              },
+              {
+                "id": "optB",
+                "text": "Karakter Z kilitlidir, ancak özel sahnelerde bir Spline/Ray hattını takip edebilir"
+              },
+              {
+                "id": "optC",
+                "text": "Fiziksel kilit yoktur, Rigidbody Constraints ile Z hareketi dondurulur"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "2.5D Derinlik Kuralı: Zıplama sırasında Z ekseni sapmaları nasıl önlenir?"
+          },
+          {
+            "description": "Karakter dar tünellerde çömelmişken veya siper alıyorken zıplama girdisini nasıl işler.",
+            "id": "q21",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Çömelme otomatik iptal olur ve karakter normal şekilde zıplar"
+              },
+              {
+                "id": "optB",
+                "text": "Çömelirken zıplanamaz, komut yok sayılır"
+              },
+              {
+                "id": "optC",
+                "text": "Yüksek / Süper Zıplama (High Jump) mekaniğini tetikler"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Çömelme (Crouch) halindeyken zıplama tuşuna basılırsa ne tetiklenir?"
+          },
+          {
+            "description": "Animasyonun ortasındayken zıplama tuşuna basıldığında aksiyonun kesilip kesilmeyeceğini belirler.",
+            "id": "q22",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Mevcut aksiyonu anında iptal eder ve zıplar (Animation Cancel)"
+              },
+              {
+                "id": "optB",
+                "text": "Aksiyon bitene kadar zıplama yok sayılır (Cancel edilemez)"
+              },
+              {
+                "id": "optC",
+                "text": "İptal etmez ama komutu hafızaya alır (Buffer); aksiyon bittiğinde otomatik zıplar"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Saldırı veya Dash (Atılma) sırasında zıplama (Action Canceling) yapılabilir mi?"
+          },
+          {
+            "description": "Karakter düşmandan hasar alıp hitstun (sersemleme) ile fırlatıldığında kendini kurtarmak için havada zıplayıp zıplayamayacağı.",
+            "id": "q23",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Yere değip tamamen ayağa kalkana kadar havada zıplayamaz"
+              },
+              {
+                "id": "optB",
+                "text": "Hitstun (sersemleme) süresi bittiği an havadayken zıplama hakkını kullanabilir"
+              },
+              {
+                "id": "optC",
+                "text": "Hasar alma animasyonu mevcut zıplamayı kesmez, sadece can kaybeder"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Hasar alma ve havaya savrulma (Knockback) anında zıplama durumu nedir?"
+          },
+          {
+            "description": "Havada düşmanlara veya esnek zeminlere üstten temas edildiğinde karakterin sekme kuralı.",
+            "id": "q24",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Karakter otomatik olarak yukarı seker ve havadaki zıplama hakları yenilenir"
+              },
+              {
+                "id": "optB",
+                "text": "Sadece oyuncu havada 'Aşağı Vuruş (Plunge)' saldırısı yapıyorsa yukarı seker"
+              },
+              {
+                "id": "optC",
+                "text": "Sekme yoktur, normal temas/hasar kuralları işler"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Zıplama sırasında düşmanın kafasına basma (Bounce / Pogo) mekaniği bulunmalı mı?"
+          },
+          {
+            "description": "Havadaki bir karakterin duvara doğru yön tuşuna bastığında sürtünmeyle kayıp kaymayacağı ve zıplama komutu.",
+            "id": "q25",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Evet, duvar kayması vardır ve duvardan ters yöne (veya yukarı) zıplayabilir"
+              },
+              {
+                "id": "optB",
+                "text": "Sadece duvara tutunma (Wall Hang/Climb) vardır, kayma yoktur"
+              },
+              {
+                "id": "optC",
+                "text": "Duvar etkileşimi yoktur, normal platform kuralları geçerlidir"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "PARAMETRE",
+            "text": "Duvar Kayması ve Duvar Zıplaması (Wall Slide & Wall Jump) sisteme entegre edilecek mi?"
+          }
+        ],
+        "tags": [
+          "Temel",
+          "Hareket"
+        ],
+        "themeColor": "#3b82f6",
+        "title": "Zıplama & Hava Kontrolü (Jump & Air Control)"
+      },
+      "votes": {
+        "q1": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optA": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564793920
+          }
+        },
+        "q2": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optB": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564795467
+          }
+        },
+        "q3": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optB": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564796292
+          }
+        },
+        "q4": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optC": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564796992
+          }
+        },
+        "q5": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optB": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564814143
+          }
+        },
+        "q6": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optB": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564798520
+          }
+        }
+      }
+    },
+    "wall-jump-mechanic": {
+      "metadata": {
+        "archived": false,
+        "createdAt": 1796563984232,
+        "description": "Duvara tutunma, kayma sürtünmesi, duvardan sekme yörüngesi, tek duvar tırmanma kuralları ve hava yetenekleriyle etkileşim parametreleri.",
+        "icon": "🧗",
+        "id": "wall-jump-mechanic",
+        "minVoters": 2,
+        "questions": [
+          {
+            "description": "Havadaki karakterin bir duvara temas ettiğinde kayma durumuna geçiş şartını belirler.",
+            "id": "q1",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Oyuncu havadayken duvara doğru yön tuşuna basılı tutuyorsa"
+              },
+              {
+                "id": "optB",
+                "text": "Yön tuşuna basılmasa bile havada duvara temas edip aşağı düşmeye başladığı an otomatik olarak"
+              },
+              {
+                "id": "optC",
+                "text": "Sadece özel bir tutunma tuşuna (Grab/Interact) basılı tutulduğunda"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Duvar kayması (Wall Slide) hangi koşulda aktifleşmeli?"
+          },
+          {
+            "description": "Hızlı düşerken duvara tutunulduğunda sürtünmenin hızı nasıl keseceğini tanımlar.",
+            "id": "q2",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Anında sabit bir yavaş kayma hızına düşer (Keskin frenleme)"
+              },
+              {
+                "id": "optB",
+                "text": "Kısa bir sürtünme ivmesiyle kademeli olarak yavaşlayıp sabit kayma hızına oturur"
+              },
+              {
+                "id": "optC",
+                "text": "İlk temasta 0.10 - 0.15 sn havada tamamen asılı kalır (Wall Stick), ardından kaymaya başlar"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Duvara ilk temas anında dikey düşüş hızı nasıl tepki vermeli?"
+          },
+          {
+            "description": "Zıplama sırasında duvara sürtünerek yükselme durumunu belirler.",
+            "id": "q3",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Yukarı çıkış hızı korunur; tepe noktasına ulaşıp düşüşe geçtiği an duvar kayması başlar"
+              },
+              {
+                "id": "optB",
+                "text": "Duvara değdiği an yukarı hızı ciddi oranda kesilir ve duvar durumuna geçer"
+              },
+              {
+                "id": "optC",
+                "text": "Yukarı çıkarken duvar kayması hiç tetiklenmez, sadece düşüş fazında duvara tutunabilir"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Karakter yukarı doğru yükselirken duvara çarparsa dikey momentumu ne olmalı?"
+          },
+          {
+            "description": "Oyuncu duvardan zıplamak yerine sadece kendini bırakmak istediğinde tepki süresini belirler.",
+            "id": "q4",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Duvardan uzaklaşma yönüne basıldığı karede anında duvardan ayrılır"
+              },
+              {
+                "id": "optB",
+                "text": "Yanlışlıkla ayrılmayı önlemek için ters yöne kısa bir süre (0.10 - 0.15 sn) basılı tutmak gerekir"
+              },
+              {
+                "id": "optC",
+                "text": "Aşağı tuşuna basıldığında hızlı kayar (Fast Slide), ters yön tuşuyla duvardan ayrılır"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Zıplamadan duvardan ayrılma (Wall Detach) nasıl çalışmalı?"
+          },
+          {
+            "description": "Zıplama tuşuna basıldığında karakterin duvardan hangi vektörle uzaklaşacağını belirler.",
+            "id": "q5",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Sabit çapraz açı (Yön tuşundan bağımsız olarak her zaman duvardan uzağa ve yukarı sabit açıyla fırlar)"
+              },
+              {
+                "id": "optB",
+                "text": "Girdiye duyarlı (Ters yöne basılıyorsa uzağa geniş açıyla, yönsüz veya duvara doğru basılıyorsa daha dik/dar açıyla fırlar)"
+              },
+              {
+                "id": "optC",
+                "text": "Tam yatay sekme ağırlıklı (Minimum dikey yükseliş, maksimum yatay mesafe)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Duvar zıplamasının (Wall Jump) fırlatma yönü ve açısı nasıl olmalı?"
+          },
+          {
+            "description": "Oyuncu duvara doğru yön tuşuna basılı tutarken zıpladığında karakterin hemen aynı duvara yapışmasını önleme kuralı.",
+            "id": "q6",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Kısa süreli giriş kilidi (0.12 - 0.18 sn boyunca duvara doğru yatay kontrol kilitlenir, karakter mutlaka açılır)"
+              },
+              {
+                "id": "optB",
+                "text": "Yumuşak geçiş (Tam kilit yoktur ama ilk 0.20 sn hava ivmelenmesi çok düşüktür, yay çizerek geri dönebilir)"
+              },
+              {
+                "id": "optC",
+                "text": "Anında tam kontrol (Zıplama kuvveti verilir ve oyuncu aynı karede yön değiştirebilir)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Duvar zıplamasından hemen sonra havada yatay kontrol (Air Control Lock) nasıl olmalı?"
+          },
+          {
+            "description": "Karşısında ikinci bir duvar yokken oyuncunun aynı duvardan zıplayıp tekrar aynı duvara tutunarak yükselmesini belirler.",
+            "id": "q7",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Hayır, yere değmeden veya karşı duvara geçmeden aynı duvardan ikinci kez zıplayamaz"
+              },
+              {
+                "id": "optB",
+                "text": "Evet, serbestçe tırmanabilir (Zıplama açısı ve hava kontrolü izin verdiği sürece sınır yoktur)"
+              },
+              {
+                "id": "optC",
+                "text": "Evet, ama aynı duvardaki her ardışık zıplamada dikey güç azalır (Diminishing returns)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Tek bir dikey duvara art arda zıplayarak tırmanma (Single-Wall Climb) mümkün olmalı mı?"
+          },
+          {
+            "description": "Duvar zıplamasının normal yer zıplamasına göre gücü ve tuşun erken bırakılmasına tepkisi.",
+            "id": "q8",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Normal zıplamayla aynı yüksekliktedir ve tuş erken bırakılırsa yüksekliği kesilir (Variable Height)"
+              },
+              {
+                "id": "optB",
+                "text": "Normal zıplamadan biraz daha alçaktır (%80 - %85 güç) ve tuş erken bırakılırsa yüksekliği kesilir"
+              },
+              {
+                "id": "optC",
+                "text": "Sabit yay (Tuşa kısa veya uzun basılsa da her zaman aynı standart mesafeye fırlar)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "PARAMETRE",
+            "text": "Duvar zıplamasının yüksekliği ve değişken zıplama (Jump Cut) kuralı nedir?"
+          },
+          {
+            "description": "Oyuncu önce duvardan uzaklaşma yönüne basıp milisaniyeler sonra zıplamaya bastığında duvar zıplamasının çalışmasını sağlar.",
+            "id": "q9",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Evet, duvardan ayrıldıktan sonraki 0.10 - 0.15 sn içinde zıplamaya basılırsa duvar zıplaması yapar"
+              },
+              {
+                "id": "optB",
+                "text": "Hayır, karakterin çarpışma kutusu duvara temas etmiyorsa normal hava zıplaması (Double Jump) harcanır"
+              },
+              {
+                "id": "optC",
+                "text": "Evet, ancak sadece oyuncu duvardan uzaklaşma yönüne basıyorsa tolerans tanınır"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Duvar Coyote Time (Duvardan Ayrıldıktan Sonra Zıplama Toleransı) bulunmalı mı?"
+          },
+          {
+            "description": "Karakter duvara çarpmadan hemen önce zıplama tuşuna basılırsa temas anında otomatik sekme kuralı.",
+            "id": "q10",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Evet, duvara değmeden 0.10 sn önce basılırsa temas anında otomatik duvar zıplaması yapar"
+              },
+              {
+                "id": "optB",
+                "text": "Hayır, havadayken erken basılırsa Çift Zıplama (Double Jump) tetiklenir; duvar zıplaması için temas şarttır"
+              },
+              {
+                "id": "optC",
+                "text": "Sadece Çift Zıplama hakkı tükenmişse duvara değmeden önceki basımı hafızaya alır"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Duvar Zıplaması Buffering (Duvara Değmeden Erken Tuş Basımı) çalışmalı mı?"
+          },
+          {
+            "description": "Level Design tarafında tırmanılabilir ve tırmanılamaz duvarların ayrım kuralını belirler.",
+            "id": "q11",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Varsayılan olarak tüm dikey duvarlarda çalışır; sadece özel işaretli (kaygan/dikenli) duvarlar engellenir"
+              },
+              {
+                "id": "optB",
+                "text": "Sadece özel olarak 'WallJumpable' katmanı/etiketi verilmiş yüzeylerde çalışır"
+              },
+              {
+                "id": "optC",
+                "text": "Bölüm/Çağ bazlıdır (Örn: Taş Devri'nde her kaya duvarı, Sanayi Devri'nde sadece belirli ızgaralar)"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Hangi dikey yüzeylerde duvar kayması ve zıplaması yapılabilmeli?"
+          },
+          {
+            "description": "Duvara tutunma veya duvardan zıplama anında hava kaynaklarının yenilenme kuralı.",
+            "id": "q12",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Duvara tutunduğu (Wall Slide) an hem Çift Zıplama hem Dash hakkı anında yenilenir"
+              },
+              {
+                "id": "optB",
+                "text": "Sadece duvardan başarılı bir Wall Jump yaptığında hava hakları yenilenir"
+              },
+              {
+                "id": "optC",
+                "text": "Duvar etkileşimi hava haklarını yenilemez; yalnızca zemine veya Ledge Grab'e basınca yenilenir"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Duvar etkileşimi havadaki Çift Zıplama (Double Jump) ve Dash haklarını nasıl etkiler?"
+          },
+          {
+            "description": "Duvar kayması veya duvar zıplaması sırasında duvarın tepesine ulaşıldığında otomatik tırmanma davranışını belirler.",
+            "id": "q13",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Duvarın tepesine ulaşınca otomatik olarak Ledge Grab (kenara tutunma) pozisyonuna geçer"
+              },
+              {
+                "id": "optB",
+                "text": "Duvara doğru yön tuşuna basılı tutuluyorsa otomatik olarak platformun üstüne tırmanır (Mantle)"
+              },
+              {
+                "id": "optC",
+                "text": "Otomatik geçiş yoktur; oyuncunun duvarın üstüne çıkmak için son bir Wall Jump yapması gerekir"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Duvarın en üst kenarına (Ledge) yaklaşıldığında Ledge Grab ile geçiş nasıl olmalı?"
+          },
+          {
+            "description": "Karakter yerdeyken duvara yaslanıp zıpladığında yanlışlıkla duvar zıplaması yapmasını önleyen alt yükseklik sınırı.",
+            "id": "q14",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Evet, karakterin ayakları yerden en az belirli bir mesafe (ör. 0.5m) yüksekte değilse duvar kayması çalışmaz"
+              },
+              {
+                "id": "optB",
+                "text": "Hayır, karakter yerden kesildiği (IsGrounded == false) her yükseklikte duvar zıplaması yapabilir"
+              },
+              {
+                "id": "optC",
+                "text": "Yerden zıpladıktan sonraki ilk 0.15 sn boyunca duvar kayması devre dışı kalır"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Zemine çok yakın mesafede duvar kayması/zıplaması tetiklenmeli mi?"
+          },
+          {
+            "description": "Asansör veya hareketli blokların yan kenarlarına tutunma ve hız aktarımı kuralı.",
+            "id": "q15",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Evet, karakter duvarın hareketiyle birlikte taşınır ve zıpladığında duvarın hızı zıplamaya eklenir"
+              },
+              {
+                "id": "optB",
+                "text": "Evet, tutunabilir ama duvar zıplaması her zaman sabit açıyla fırlar (duvar hızı eklenmez)"
+              },
+              {
+                "id": "optC",
+                "text": "Hayır, hareketli objelerin yan yüzeyleri kaygandır, duvar kayması yapılmaz"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Hareketli platformların veya dikey hareket eden duvarların yan yüzeyinde Wall Jump çalışmalı mı?"
+          },
+          {
+            "description": "Karakterin boyundan daha kısa/ince blokların yan kenarlarında duvar kayması tetiklenip tetiklenmeyeceği.",
+            "id": "q16",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Hayır, duvar kayması için yüzeyin en az karakter boyu kadar dikey yüksekliğe sahip olması gerekir"
+              },
+              {
+                "id": "optB",
+                "text": "Evet, yüksekliği fark etmeksizin tüm dikey çarpışma yüzeyleri duvar sayılır"
+              },
+              {
+                "id": "optC",
+                "text": "İnce platformlarda kayma olmaz, sadece kenara tutunma (Ledge Grab) çalışır"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "İnce havada asılı platformların yan kenarları duvar sayılmalı mı?"
+          },
+          {
+            "description": "Duvara doğru Dash atıldığında veya duvarda kayarken saldırı tuşuna basıldığında sistemin davranışı.",
+            "id": "q17",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Duvara doğru Dash atmak anında Wall Slide'a geçiş yapar; duvarda kayarken saldırı/Glitch kullanılamaz"
+              },
+              {
+                "id": "optB",
+                "text": "Duvarda kayarken duvardan ters yöne doğru Uzak Saldırı veya Glitch Yankısı kullanılabilir"
+              },
+              {
+                "id": "optC",
+                "text": "Dash ile duvara çarpmak kısa bir çarpma gecikmesi yaratır, hemen tutunamaz"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "MİMARİ",
+            "text": "Dash (Atılma) ve Saldırı aksiyonlarının duvar etkileşimi nasıl olmalı?"
+          },
+          {
+            "description": "Oyuncunun duvara tutunduğunu ve sekme anını net hissetmesi için gereken efekt paketi.",
+            "id": "q18",
+            "mediaUrl": "",
+            "options": [
+              {
+                "id": "optA",
+                "text": "Sürtünme toz partikülleri + duvar sekme efekti + karakterin duvara dönük tutunma animasyonu"
+              },
+              {
+                "id": "optB",
+                "text": "Sadece karakter animasyonu ve adım/sürtünme ses efekti (ekstra partikül/kamera tepkisi yok)"
+              },
+              {
+                "id": "optC",
+                "text": "Partikül ve animasyona ek olarak Wall Jump anında 0.03 sn mikro hit-stop ve hafif kamera itmesi"
+              },
+              {
+                "id": "optD",
+                "isCustom": true,
+                "text": "Diğer (özel kural yazın):"
+              }
+            ],
+            "tag": "HİSSİYAT",
+            "text": "Duvar kayması ve duvar zıplaması sırasında görsel/işitsel geri bildirim (Game Feel) ne olmalı?"
+          }
+        ],
+        "tags": [
+          "Temel",
+          "Hareket"
+        ],
+        "themeColor": "#10b981",
+        "title": "Duvar Kayması & Duvar Zıplaması (Wall Slide & Wall Jump)"
+      },
+      "votes": {
+        "q1": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optC": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564820832
+          }
+        },
+        "q10": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optC": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564827537
+          }
+        },
+        "q2": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optA": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564822618
+          }
+        },
+        "q3": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optA": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564822076
+          }
+        },
+        "q4": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optB": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564823659
+          }
+        },
+        "q5": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optD": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564824265
+          }
+        },
+        "q6": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optA": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564825325
+          }
+        },
+        "q7": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optB": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564825882
+          }
+        },
+        "q8": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optC": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564826385
+          }
+        },
+        "q9": {
+          "programmer-1": {
+            "customText": "",
+            "options": {
+              "optB": true
+            },
+            "role": "Programmer 1",
+            "updatedAt": 1796564826900
+          }
+        }
+      }
+    }
+  },
+  "settings": {
+    "roles": [
+      "Game Designer 1",
+      "Game Designer 2",
+      "Game Designer 3",
+      "Level Designer 1",
+      "Level Designer 2",
+      "Programmer 1",
+      "Programmer 2",
+      "Artist 1",
+      "Artist 2",
+      "Writer",
+      "Audio Designer",
+      "UI/UX Designer",
+      "Producer / QA",
+      "General 1",
+      "General 2"
+    ]
+  }
+}
