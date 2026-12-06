@@ -4,6 +4,7 @@ import { showToast } from "./toast.js";
 
 let activeKeydownHandler = null;
 let lastTriggerEl = null;
+let isLoginModalOpen = false;
 
 function formatAuthError(error) {
   const code = error?.code || "";
@@ -24,10 +25,13 @@ function formatAuthError(error) {
 }
 
 function closeAdminModal() {
-  const modalRoot = document.getElementById("modal-root");
-  if (modalRoot) {
-    modalRoot.replaceChildren();
+  if (isLoginModalOpen) {
+    const modalRoot = document.getElementById("modal-root");
+    if (modalRoot) {
+      modalRoot.replaceChildren();
+    }
   }
+  isLoginModalOpen = false;
 
   if (activeKeydownHandler) {
     document.removeEventListener("keydown", activeKeydownHandler);
@@ -47,6 +51,7 @@ function openAdminModal(triggerEl = null) {
   }
 
   closeAdminModal();
+  isLoginModalOpen = true;
   lastTriggerEl = triggerEl;
 
   const backdrop = document.createElement("div");
@@ -191,11 +196,8 @@ export function renderHeader() {
   }
 
   // Close login modal automatically if an admin session is now active.
-  if (state.adminUser) {
-    const modalRoot = document.getElementById("modal-root");
-    if (modalRoot && modalRoot.childElementCount > 0) {
-      closeAdminModal();
-    }
+  if (state.adminUser && isLoginModalOpen) {
+    closeAdminModal();
   }
 
   const container = document.createElement("div");

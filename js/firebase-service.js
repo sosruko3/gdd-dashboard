@@ -10,6 +10,8 @@ import {
   ref,
   onValue,
   set,
+  update,
+  remove,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 import { firebaseConfig, isFirebaseConfigured } from "./firebase-config.js";
 
@@ -121,4 +123,151 @@ export function saveRoles(roles) {
     return Promise.reject(new Error("Firebase Database is not initialized."));
   }
   return set(ref(db, "settings/roles"), roles);
+}
+
+function normalizeArray(value) {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  if (value && typeof value === "object") {
+    return Object.values(value);
+  }
+  return [];
+}
+
+function normalizeMechanicRecord(mechId, rawRecord) {
+  const record = rawRecord && typeof rawRecord === "object" ? rawRecord : {};
+  const rawMeta =
+    record.metadata && typeof record.metadata === "object"
+      ? record.metadata
+      : {};
+
+  const tags = normalizeArray(rawMeta.tags)
+    .filter((tag) => typeof tag === "string" && tag.trim() !== "")
+    .map((tag) => tag.trim());
+
+  const questions = normalizeArray(rawMeta.questions)
+    .filter((q) => q && typeof q === "object")
+    .map((q) => ({
+      ...q,
+      tag: typeof q.tag === "string" ? q.tag : "",
+      description: typeof q.description === "string" ? q.description : "",
+      mediaUrl: typeof q.mediaUrl === "string" ? q.mediaUrl : "",
+      options: normalizeArray(q.options).filter(
+        (opt) => opt && typeof opt === "object"
+      ),
+    }));
+
+  const minVotersNum = Number(rawMeta.minVoters);
+
+  return {
+    ...record,
+    metadata: {
+      ...rawMeta,
+      id: typeof rawMeta.id === "string" && rawMeta.id ? rawMeta.id : mechId,
+      title: typeof rawMeta.title === "string" ? rawMeta.title : mechId,
+      description:
+        typeof rawMeta.description === "string" ? rawMeta.description : "",
+      themeColor:
+        typeof rawMeta.themeColor === "string" && rawMeta.themeColor
+          ? rawMeta.themeColor
+          : "#3b82f6",
+      icon:
+        typeof rawMeta.icon === "string" && rawMeta.icon ? rawMeta.icon : "🧩",
+      tags,
+      minVoters:
+        Number.isInteger(minVotersNum) && minVotersNum >= 1 ? minVotersNum : 2,
+      archived: Boolean(rawMeta.archived),
+      createdAt: Number(rawMeta.createdAt) || 0,
+      questions,
+    },
+  };
+}
+
+/**
+ * Subscribes to `mechanics` in Realtime Database.
+ * Normalizes missing arrays dropped by Firebase (tags, questions, options).
+ */
+export function subscribeMechanics(callback) {
+  if (!db) {
+    return () => {};
+  }
+  const mechanicsRef = ref(db, "mechanics");
+  return onValue(
+    mechanicsRef,
+    (snapshot) => {
+      const rawMap = snapshot.val() || {};
+      const normalized = {};
+      for (const [mechId, rawRecord] of Object.entries(rawMap)) {
+        normalized[mechId] = normalizeMechanicRecord(mechId, rawRecord);
+      }
+      callback(normalized);
+    },
+    (error) => {
+      console.error("Error subscribing to mechanics:", error);
+    }
+  );
+}
+
+/**
+ * Writes full mechanic metadata to `mechanics/<mechId>/metadata`.
+ */
+export function saveMechanicMetadata(mechId, metadata) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return set(ref(db, `mechanics/${mechId}/metadata`), metadata);
+}
+
+/**
+ * Partially updates mechanic metadata fields without touching questions or votes.
+ */
+export function updateMechanicInfo(mechId, partialMeta) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return update(ref(db, `mechanics/${mechId}/metadata`), partialMeta);
+}
+
+/**
+ * Atomically clears questions and all voting/decision state, returning the mechanic to Draft.
+ */
+export function clearMechanicQuestions(mechId) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return update(ref(db, `mechanics/${mechId}`), {
+    "metadata/questions": null,
+    votes: null,
+    finalVotes: null,
+    decisions: null,
+    comments: null,
+    roundState: null,
+  });
+}
+
+/**
+ * Atomically resets all voting/decision state while keeping questions intact.
+ */
+export function resetMechanicVotes(mechId) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return update(ref(db, `mechanics/${mechId}`), {
+    votes: null,
+    finalVotes: null,
+    decisions: null,
+    comments: null,
+    roundState: null,
+  });
+}
+
+/**
+ * Permanently deletes a mechanic node from Firebase Realtime Database.
+ */
+export function deleteMechanic(mechId) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return remove(ref(db, `mechanics/${mechId}`));
 }

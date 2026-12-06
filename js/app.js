@@ -10,179 +10,129 @@ import {
   subscribeAuth,
   subscribeConnection,
   subscribeRoles,
+  subscribeMechanics,
   saveRoles,
 } from "./firebase-service.js";
 import { initRouter } from "./router.js";
 import { renderHeader } from "./ui/header.js";
+import { renderHomeView } from "./ui/home-view.js";
 import { showToast } from "./ui/toast.js";
 
 let rolesSnapshotReceived = false;
 let isSeedingRoles = false;
+let lastHeaderSignature = null;
 
-function createBadge(text, variant = "neutral", withDot = false) {
-  const badge = document.createElement("span");
-  badge.className = `badge badge-${variant}`;
-
-  if (withDot) {
-    const dot = document.createElement("span");
-    dot.className = "status-dot";
-    badge.appendChild(dot);
-  }
-
-  const label = document.createElement("span");
-  label.textContent = text;
-  badge.appendChild(label);
-
-  return badge;
+function getHeaderSignature() {
+  return JSON.stringify({
+    firebaseReady: state.firebaseReady,
+    adminUid: state.adminUser?.uid || null,
+    adminEmail: state.adminUser?.email || null,
+    roles: state.roles,
+    selectedRole: state.selectedRole,
+    theme: state.theme,
+  });
 }
 
-function createStatusRow(labelText, valueElements) {
-  const row = document.createElement("div");
-  row.className = "status-row";
-
-  const label = document.createElement("span");
-  label.className = "status-label";
-  label.textContent = labelText;
-
-  const value = document.createElement("div");
-  value.className = "status-value";
-  for (const el of valueElements) {
-    value.appendChild(el);
-  }
-
-  row.append(label, value);
-  return row;
-}
-
-function renderHomeView(container) {
-  const card = document.createElement("section");
-  card.className = "card";
-
-  const title = document.createElement("h1");
-  title.className = "card-title";
-  title.textContent = "Phase 1 Foundation — System Check";
-
-  const subtitle = document.createElement("p");
-  subtitle.className = "card-subtitle";
-  subtitle.textContent =
-    "Verify Firebase connectivity, team role persistence, theme switching, and hash routing.";
-
-  card.append(title, subtitle);
-
-  if (!state.firebaseReady) {
-    const banner = document.createElement("div");
-    banner.className = "banner banner-warning";
-
-    const bannerTitle = document.createElement("span");
-    bannerTitle.className = "banner-title";
-    bannerTitle.textContent = "Firebase configuration required";
-
-    const bannerBody = document.createElement("span");
-    bannerBody.textContent =
-      state.firebaseError ||
-      "Replace the PASTE_YOUR_* placeholders in js/firebase-config.js with your Firebase project settings.";
-
-    banner.append(bannerTitle, bannerBody);
-    card.appendChild(banner);
-  }
-
-  const statusList = document.createElement("div");
-  statusList.className = "status-list";
-
-  // 1. Firebase Realtime DB connection status
-  let dbBadge;
-  if (!state.firebaseReady) {
-    dbBadge = createBadge("Not Configured", "warning", true);
-  } else if (state.connected) {
-    dbBadge = createBadge("Connected", "success", true);
-  } else {
-    dbBadge = createBadge("Connecting...", "neutral", true);
-  }
-  statusList.appendChild(
-    createStatusRow("Firebase Realtime Database", [dbBadge])
-  );
-
-  // 2. Selected Team Role
-  const roleBadge = state.selectedRole
-    ? createBadge(state.selectedRole, "success")
-    : createBadge("No Role Selected", "warning");
-  statusList.appendChild(createStatusRow("Selected Team Role", [roleBadge]));
-
-  // 3. Admin Authentication Status
-  const authElements = [];
-  if (state.adminUser) {
-    authElements.push(createBadge("Signed In", "success", true));
-    if (state.adminUser.email) {
-      const emailSpan = document.createElement("span");
-      emailSpan.className = "muted mono";
-      emailSpan.textContent = state.adminUser.email;
-      authElements.push(emailSpan);
-    }
-  } else {
-    authElements.push(createBadge("Guest (Designer Mode)", "neutral"));
-  }
-  statusList.appendChild(createStatusRow("Admin Authentication", authElements));
-
-  // 4. Roles Registry Info
-  const rolesSourceText = state.rolesSeededInDb
-    ? `${state.roles.length} roles synced from Firebase`
-    : `${state.roles.length} default roles (local)`;
-  statusList.appendChild(
-    createStatusRow("Team Roles", [
-      createBadge(
-        rolesSourceText,
-        state.rolesSeededInDb ? "success" : "neutral"
-      ),
-    ])
-  );
-
-  card.appendChild(statusList);
-
-  const actions = document.createElement("div");
-  actions.className = "card-actions";
-
-  const sampleLink = document.createElement("a");
-  sampleLink.href = "#/mechanic/sample-jump";
-  sampleLink.className = "btn btn-primary";
-  sampleLink.textContent = "Open Sample Route →";
-
-  actions.appendChild(sampleLink);
-  card.appendChild(actions);
-
-  container.appendChild(card);
-}
-
-function renderMechanicPlaceholderView(container, mechanicId) {
+function renderMechanicPreviewView(container, mechanicId) {
   const card = document.createElement("section");
   card.className = "card";
 
   const topActions = document.createElement("div");
-  topActions.style.marginBottom = "16px";
+  topActions.style.marginBottom = "18px";
 
   const backLink = document.createElement("a");
   backLink.href = "#/";
   backLink.className = "btn btn-ghost";
   backLink.textContent = "← Back to Home";
   topActions.appendChild(backLink);
+  card.appendChild(topActions);
+
+  if (state.firebaseReady && !state.mechanicsLoaded) {
+    const title = document.createElement("h1");
+    title.className = "card-title";
+    title.textContent = "Loading mechanic...";
+
+    const subtitle = document.createElement("p");
+    subtitle.className = "card-subtitle";
+    subtitle.textContent = "Fetching mechanic details from Firebase Realtime Database.";
+
+    card.append(title, subtitle);
+    container.appendChild(card);
+    return;
+  }
+
+  const record = state.mechanics?.[mechanicId];
+  if (!record || !record.metadata) {
+    const title = document.createElement("h1");
+    title.className = "card-title";
+    title.textContent = "Mechanic Not Found";
+
+    const subtitle = document.createElement("p");
+    subtitle.className = "card-subtitle";
+    subtitle.textContent =
+      "No mechanic matching this ID exists in the database.";
+
+    const idCode = document.createElement("code");
+    idCode.className = "mono route-pill";
+    idCode.textContent = mechanicId;
+
+    card.append(title, subtitle, idCode);
+    container.appendChild(card);
+    return;
+  }
+
+  const meta = record.metadata;
+  const questions = Array.isArray(meta.questions) ? meta.questions : [];
+  const tags = Array.isArray(meta.tags) ? meta.tags : [];
+
+  const header = document.createElement("div");
+  header.className = "mechanic-preview-header";
+
+  const iconEl = document.createElement("div");
+  iconEl.className = "mechanic-preview-icon";
+  iconEl.style.borderColor = meta.themeColor || "#3b82f6";
+  iconEl.textContent = meta.icon || "🧩";
+
+  const infoWrap = document.createElement("div");
 
   const title = document.createElement("h1");
   title.className = "card-title";
-  title.textContent = "Mechanic Route Placeholder";
+  title.textContent = meta.title || mechanicId;
 
-  const subtitle = document.createElement("p");
-  subtitle.className = "card-subtitle";
-  subtitle.textContent =
-    "Hash routing is active. The mechanic detail view and voting UI will be built in upcoming phases.";
+  const idLabel = document.createElement("span");
+  idLabel.className = "muted mono";
+  idLabel.textContent = meta.id || mechanicId;
 
-  const idLabel = document.createElement("p");
-  idLabel.className = "muted";
-  idLabel.textContent = "Active Route Mechanic ID:";
+  infoWrap.append(title, idLabel);
+  header.append(iconEl, infoWrap);
+  card.appendChild(header);
 
-  const idCode = document.createElement("code");
-  idCode.className = "mono route-pill";
-  idCode.textContent = mechanicId;
+  if (meta.description) {
+    const desc = document.createElement("p");
+    desc.className = "card-subtitle";
+    desc.textContent = meta.description;
+    card.appendChild(desc);
+  }
 
-  card.append(topActions, title, subtitle, idLabel, idCode);
+  if (tags.length > 0) {
+    const tagsWrap = document.createElement("div");
+    tagsWrap.className = "mechanic-tags";
+    tagsWrap.style.marginBottom = "18px";
+    for (const tag of tags) {
+      const chip = document.createElement("span");
+      chip.className = "tag-chip";
+      chip.textContent = tag;
+      tagsWrap.appendChild(chip);
+    }
+    card.appendChild(tagsWrap);
+  }
+
+  const statusNote = document.createElement("div");
+  statusNote.className = "banner";
+  statusNote.style.marginBottom = "0";
+  statusNote.textContent = `${questions.length} question(s) loaded — Voting UI will be built in Phase 3.`;
+
+  card.appendChild(statusNote);
   container.appendChild(card);
 }
 
@@ -192,20 +142,32 @@ function renderActiveView() {
     return;
   }
 
-  const container = document.createElement("div");
-  container.className = "container";
-
   if (state.route?.view === "mechanic") {
-    renderMechanicPlaceholderView(container, state.route.id ?? "");
-  } else {
-    renderHomeView(container);
+    const container = document.createElement("div");
+    container.className = "container";
+    container.setAttribute("data-view", "mechanic");
+    renderMechanicPreviewView(container, state.route.id ?? "");
+    mainEl.replaceChildren(container);
+    return;
   }
 
-  mainEl.replaceChildren(container);
+  // Keep the Home container in place so typing in #home-search-input never loses focus
+  let homeContainer = mainEl.querySelector('.container[data-view="home"]');
+  if (!homeContainer) {
+    homeContainer = document.createElement("div");
+    homeContainer.className = "container";
+    homeContainer.setAttribute("data-view", "home");
+    mainEl.replaceChildren(homeContainer);
+  }
+  renderHomeView(homeContainer);
 }
 
 function renderApp() {
-  renderHeader();
+  const nextHeaderSig = getHeaderSignature();
+  if (nextHeaderSig !== lastHeaderSignature) {
+    lastHeaderSignature = nextHeaderSig;
+    renderHeader();
+  }
   renderActiveView();
 }
 
@@ -262,6 +224,10 @@ function bootstrap() {
         rolesSeededInDb: existsInDb,
       });
       maybeSeedDefaultRoles();
+    });
+
+    subscribeMechanics((mechanics) => {
+      setState({ mechanics, mechanicsLoaded: true });
     });
 
     subscribeAuth((user) => {

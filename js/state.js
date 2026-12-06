@@ -52,6 +52,11 @@ export const state = {
   selectedRole: readStorage(STORAGE_KEY_ROLE, ""),
   theme: initialTheme,
   route: { view: "home" },
+  mechanics: {},
+  mechanicsLoaded: false,
+  activeTag: "ALL",
+  searchQuery: "",
+  showArchived: false,
 };
 
 const listeners = new Set();
