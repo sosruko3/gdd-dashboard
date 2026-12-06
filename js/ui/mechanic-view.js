@@ -1,15 +1,25 @@
 import { state } from "../state.js";
 import { roleToKey } from "../utils/json-validator.js";
 import {
-  getQuestionVoteSummary,
+  getOptionLetter,
+  getRound1Consensus,
+  getQuestionRound2Summary,
+  getQuestionPhaseState,
   getMechanicStats,
 } from "../utils/conflict-utils.js";
 import {
   saveRound1Vote,
   removeRound1Vote,
+  saveFinalVote,
+  removeFinalVote,
+  setQuestionRoundState,
+  saveDecision,
+  unlockQuestion,
+  endRound1Batch,
   addQuestionComment,
   deleteQuestionComment,
 } from "../firebase-service.js";
+import { openConfirmModal } from "./admin-modals.js";
 import { showToast } from "./toast.js";
 
 let mountedMechId = null;
@@ -17,8 +27,23 @@ let mountedQuestionsSignature = null;
 let activeQuestionTag = "ALL";
 let lastPatchedRoleKey = null;
 
+const mountedStageByQ = new Map();
 const expandedComments = new Set();
+const expandedHistory = new Set();
+const expandedManualLock = new Set();
 const dirtyCustomInputs = new Set();
+const dirtyFinalInputs = new Set();
+const dirtyLockInputs = new Set();
+
+function getCurrentActorLabel() {
+  if (state.selectedRole) {
+    return state.selectedRole;
+  }
+  if (state.adminUser) {
+    return "Admin";
+  }
+  return "";
+}
 
 function getQuestionsSignature(questions) {
   return JSON.stringify(
@@ -36,17 +61,10 @@ function getQuestionsSignature(questions) {
   );
 }
 
-function getOptionLetter(index) {
-  if (index < 26) {
-    return String.fromCharCode(65 + index);
-  }
-  return String(index + 1);
-}
-
-function getStatusBadgeConfig(status) {
+function getRound1StatusBadgeConfig(status) {
   switch (status) {
     case "finalized":
-      return { label: "Finalized", variant: "success" };
+      return { label: "🔒 Finalized", variant: "success" };
     case "aligned":
       return { label: "Aligned", variant: "success" };
     case "conflict":
@@ -117,12 +135,90 @@ function renderStatusCard(container, titleText, subtitleText, extraEl = null) {
   container.replaceChildren(stack);
 }
 
-function getCurrentVoteEntry(mechId, qId, roleKey) {
+function getCurrentRound1Vote(mechId, qId, roleKey) {
   if (!roleKey) return null;
   return state.mechanics?.[mechId]?.votes?.[qId]?.[roleKey] || null;
 }
 
-async function handleToggleOption(mechId, question, option, cardEl) {
+function getCurrentRound2Vote(mechId, qId, roleKey) {
+  if (!roleKey) return null;
+  return state.mechanics?.[mechId]?.finalVotes?.[qId]?.[roleKey] || null;
+}
+
+function getMinVoters(mechId) {
+  const raw = Number(state.mechanics?.[mechId]?.metadata?.minVoters);
+  return Number.isInteger(raw) && raw >= 1 ? raw : 2;
+}
+
+/**
+ * Triggers immediate Round 1 auto-finalization ONLY right after an active vote write.
+ * Never called during passive onValue renders (prevents Unlock -> Re-lock loop).
+ */
+async function checkAndAutoFinalizeRound1(
+  mechId,
+  question,
+  qIndex,
+  roleKey,
+  savedVote
+) {
+  const existingVotes = state.mechanics?.[mechId]?.votes?.[question.id] || {};
+  const nextVotes = { ...existingVotes, [roleKey]: savedVote };
+  const minVoters = getMinVoters(mechId);
+  const consensus = getRound1Consensus(question, nextVotes);
+
+  if (consensus.voterCount >= minVoters && consensus.hasSingleConsensus) {
+    await saveDecision(mechId, question.id, {
+      optionId: consensus.optionId,
+      optionLabel: consensus.optionLabel,
+      text: consensus.text,
+      note: "",
+      mode: "auto",
+      lockedBy: `Auto-finalized (${consensus.voterCount}/${consensus.voterCount} aligned)`,
+    });
+    showToast(
+      `Q${qIndex + 1} auto-finalized (${consensus.voterCount}/${consensus.voterCount} aligned)!`,
+      "success"
+    );
+  }
+}
+
+/**
+ * Triggers immediate Round 2 auto-finalization ONLY right after an active final vote write.
+ */
+async function checkAndAutoFinalizeRound2(
+  mechId,
+  question,
+  qIndex,
+  roleKey,
+  savedVote
+) {
+  const existingFinalVotes =
+    state.mechanics?.[mechId]?.finalVotes?.[question.id] || {};
+  const nextFinalVotes = { ...existingFinalVotes, [roleKey]: savedVote };
+  const minVoters = getMinVoters(mechId);
+  const r2 = getQuestionRound2Summary(question, nextFinalVotes);
+
+  if (r2.voterCount >= minVoters && r2.hasSingleConsensus) {
+    await saveDecision(mechId, question.id, {
+      optionId: r2.agreedOptionId,
+      optionLabel: r2.agreedOptionLabel,
+      text: r2.agreedText,
+      note: "",
+      mode: "auto",
+      lockedBy: `Auto-finalized in Round 2 (${r2.voterCount}/${r2.voterCount} aligned)`,
+    });
+    showToast(
+      `Q${qIndex + 1} auto-finalized in Round 2 (${r2.voterCount}/${r2.voterCount} aligned)!`,
+      "success"
+    );
+  }
+}
+
+/* ===========================
+ * STAGE 1 (ROUND 1) HANDLERS
+ * =========================== */
+
+async function handleToggleRound1Option(mechId, question, qIndex, option, cardEl) {
   if (!state.selectedRole) {
     showToast("Select your Role in the top bar to vote.", "info");
     return;
@@ -134,7 +230,7 @@ async function handleToggleOption(mechId, question, option, cardEl) {
     return;
   }
 
-  const currentVote = getCurrentVoteEntry(mechId, question.id, roleKey);
+  const currentVote = getCurrentRound1Vote(mechId, question.id, roleKey);
   const nextOptions = {};
   if (currentVote?.options && typeof currentVote.options === "object") {
     for (const [k, v] of Object.entries(currentVote.options)) {
@@ -152,7 +248,9 @@ async function handleToggleOption(mechId, question, option, cardEl) {
   let customText =
     typeof currentVote?.customText === "string" ? currentVote.customText : "";
   if (option.isCustom && !wasSelected) {
-    const customInput = cardEl.querySelector(`[data-custom-input="${question.id}"]`);
+    const customInput = cardEl.querySelector(
+      `[data-custom-input="${question.id}"]`
+    );
     if (customInput && customInput.value.trim()) {
       customText = customInput.value.trim();
       dirtyCustomInputs.delete(question.id);
@@ -163,19 +261,34 @@ async function handleToggleOption(mechId, question, option, cardEl) {
     if (Object.keys(nextOptions).length === 0) {
       await removeRound1Vote(mechId, question.id, roleKey);
     } else {
-      await saveRound1Vote(mechId, question.id, roleKey, {
+      const votePayload = {
         role: state.selectedRole,
         options: nextOptions,
         customText,
-      });
+      };
+      await saveRound1Vote(mechId, question.id, roleKey, votePayload);
+      await checkAndAutoFinalizeRound1(
+        mechId,
+        question,
+        qIndex,
+        roleKey,
+        votePayload
+      );
     }
   } catch (error) {
-    console.error("Failed to save vote:", error);
+    console.error("Failed to save Round 1 vote:", error);
     showToast(error?.message || "Could not save vote.", "error");
   }
 }
 
-async function handleSaveCustomAnswer(mechId, question, customOptId, inputEl, dirtyHintEl) {
+async function handleSaveRound1Custom(
+  mechId,
+  question,
+  qIndex,
+  customOptId,
+  inputEl,
+  dirtyHintEl
+) {
   if (!state.selectedRole) {
     showToast("Select your Role in the top bar to vote.", "info");
     return;
@@ -188,7 +301,7 @@ async function handleSaveCustomAnswer(mechId, question, customOptId, inputEl, di
   }
 
   const trimmed = inputEl.value.trim();
-  const currentVote = getCurrentVoteEntry(mechId, question.id, roleKey);
+  const currentVote = getCurrentRound1Vote(mechId, question.id, roleKey);
   const nextOptions = {};
   if (currentVote?.options && typeof currentVote.options === "object") {
     for (const [k, v] of Object.entries(currentVote.options)) {
@@ -210,12 +323,20 @@ async function handleSaveCustomAnswer(mechId, question, customOptId, inputEl, di
       await removeRound1Vote(mechId, question.id, roleKey);
       showToast("Custom answer cleared.", "info");
     } else {
-      await saveRound1Vote(mechId, question.id, roleKey, {
+      const votePayload = {
         role: state.selectedRole,
         options: nextOptions,
         customText: trimmed,
-      });
+      };
+      await saveRound1Vote(mechId, question.id, roleKey, votePayload);
       showToast("Custom answer saved!", "success");
+      await checkAndAutoFinalizeRound1(
+        mechId,
+        question,
+        qIndex,
+        roleKey,
+        votePayload
+      );
     }
   } catch (error) {
     console.error("Failed to save custom answer:", error);
@@ -223,56 +344,232 @@ async function handleSaveCustomAnswer(mechId, question, customOptId, inputEl, di
   }
 }
 
-function buildQuestionCard(mechId, question, index) {
-  const card = document.createElement("article");
-  card.id = `question-card-${question.id}`;
-  card.className = "card question-card";
-  card.setAttribute("data-q-id", question.id);
-  card.setAttribute("data-q-tag", question.tag || "");
+/* ===========================
+ * STAGE 2 (ROUND 2) HANDLERS
+ * =========================== */
 
-  // Card Header
-  const header = document.createElement("div");
-  header.className = "question-header";
-
-  const headerLeft = document.createElement("div");
-  headerLeft.className = "question-header-left";
-
-  const numBadge = document.createElement("span");
-  numBadge.className = "question-number-badge";
-  numBadge.textContent = `Q${index + 1}`;
-  headerLeft.appendChild(numBadge);
-
-  if (question.tag) {
-    const tagBadge = document.createElement("span");
-    tagBadge.className = "question-tag-badge";
-    tagBadge.textContent = question.tag;
-    headerLeft.appendChild(tagBadge);
+async function handleSelectRound2Option(
+  mechId,
+  question,
+  qIndex,
+  option,
+  cardEl
+) {
+  if (!state.selectedRole) {
+    showToast("Select your Role in the top bar to vote.", "info");
+    return;
   }
 
-  const statusBadge = document.createElement("span");
-  statusBadge.className = "badge badge-neutral";
-  statusBadge.setAttribute("data-q-status", question.id);
-  statusBadge.textContent = "No Votes";
-
-  header.append(headerLeft, statusBadge);
-
-  // Question Text & Description
-  const qText = document.createElement("h2");
-  qText.className = "question-text";
-  qText.textContent = question.text || "";
-
-  card.append(header, qText);
-
-  if (question.description) {
-    const qDesc = document.createElement("p");
-    qDesc.className = "question-desc";
-    qDesc.textContent = question.description;
-    card.appendChild(qDesc);
+  const roleKey = roleToKey(state.selectedRole);
+  if (!roleKey) {
+    showToast("Selected role is invalid.", "error");
+    return;
   }
 
-  // Options List
-  const optionsList = document.createElement("div");
-  optionsList.className = "options-list";
+  const currentFinalVote = getCurrentRound2Vote(mechId, question.id, roleKey);
+  const alreadySelected = currentFinalVote?.optionId === option.id;
+
+  try {
+    if (alreadySelected) {
+      await removeFinalVote(mechId, question.id, roleKey);
+      return;
+    }
+
+    let customText = "";
+    if (option.isCustom) {
+      const customInput = cardEl.querySelector(
+        `[data-final-custom-input="${question.id}"]`
+      );
+      if (customInput && customInput.value.trim()) {
+        customText = customInput.value.trim();
+        dirtyFinalInputs.delete(question.id);
+      } else if (typeof currentFinalVote?.customText === "string") {
+        customText = currentFinalVote.customText;
+      }
+    }
+
+    const votePayload = {
+      role: state.selectedRole,
+      optionId: option.id,
+      customText,
+    };
+    await saveFinalVote(mechId, question.id, roleKey, votePayload);
+    await checkAndAutoFinalizeRound2(
+      mechId,
+      question,
+      qIndex,
+      roleKey,
+      votePayload
+    );
+  } catch (error) {
+    console.error("Failed to save Round 2 vote:", error);
+    showToast(error?.message || "Could not save final vote.", "error");
+  }
+}
+
+async function handleSaveRound2Custom(
+  mechId,
+  question,
+  qIndex,
+  customOptId,
+  inputEl,
+  dirtyHintEl
+) {
+  if (!state.selectedRole) {
+    showToast("Select your Role in the top bar to vote.", "info");
+    return;
+  }
+
+  const roleKey = roleToKey(state.selectedRole);
+  if (!roleKey) {
+    showToast("Selected role is invalid.", "error");
+    return;
+  }
+
+  const trimmed = inputEl.value.trim();
+  if (!trimmed) {
+    showToast("Enter your custom final answer before saving.", "info");
+    inputEl.focus();
+    return;
+  }
+
+  dirtyFinalInputs.delete(question.id);
+  if (dirtyHintEl) {
+    dirtyHintEl.hidden = true;
+  }
+
+  try {
+    const votePayload = {
+      role: state.selectedRole,
+      optionId: customOptId,
+      customText: trimmed,
+    };
+    await saveFinalVote(mechId, question.id, roleKey, votePayload);
+    showToast("Final vote saved!", "success");
+    await checkAndAutoFinalizeRound2(
+      mechId,
+      question,
+      qIndex,
+      roleKey,
+      votePayload
+    );
+  } catch (error) {
+    console.error("Failed to save Round 2 custom answer:", error);
+    showToast(error?.message || "Could not save final vote.", "error");
+  }
+}
+
+/* ===================================
+ * END ROUND 1 & UNLOCK MODAL HANDLERS
+ * =================================== */
+
+function handleEndRound1Click(mechId) {
+  const actor = getCurrentActorLabel();
+  if (!actor) {
+    showToast("Select your Role in the top bar first.", "info");
+    return;
+  }
+
+  const mech = state.mechanics?.[mechId];
+  const questions = Array.isArray(mech?.metadata?.questions)
+    ? mech.metadata.questions
+    : [];
+
+  const toFinalize = [];
+  const toRound2 = [];
+  let unansweredCount = 0;
+
+  for (const q of questions) {
+    if (!q || !q.id) continue;
+    const phase = getQuestionPhaseState(q, mech);
+    if (phase.stage !== "round1") continue;
+
+    const consensus = getRound1Consensus(q, mech?.votes?.[q.id]);
+    if (consensus.voterCount === 0) {
+      unansweredCount += 1;
+    } else if (consensus.hasSingleConsensus) {
+      toFinalize.push({
+        qId: q.id,
+        decision: {
+          optionId: consensus.optionId,
+          optionLabel: consensus.optionLabel,
+          text: consensus.text,
+          note: "",
+          mode: "auto",
+          lockedBy: `End Round 1 by ${actor} (${consensus.voterCount} aligned)`,
+        },
+      });
+    } else {
+      toRound2.push(q.id);
+    }
+  }
+
+  if (toFinalize.length === 0 && toRound2.length === 0) {
+    showToast(
+      "No voted Round 1 questions yet — cast at least one vote before ending Round 1.",
+      "info"
+    );
+    return;
+  }
+
+  const parts = [];
+  if (toFinalize.length > 0) {
+    parts.push(`${toFinalize.length} aligned question(s) will auto-finalize`);
+  }
+  if (toRound2.length > 0) {
+    parts.push(`${toRound2.length} conflicted question(s) will move to Round 2`);
+  }
+  if (unansweredCount > 0) {
+    parts.push(
+      `${unansweredCount} unanswered question(s) will stay in Round 1`
+    );
+  }
+
+  openConfirmModal({
+    title: "End Round 1",
+    message: `${parts.join(", ")}. Proceed?`,
+    confirmLabel: "End Round 1",
+    danger: false,
+    onConfirm: async () => {
+      await endRound1Batch(mechId, { toFinalize, toRound2 });
+      const summaryBits = [];
+      if (toFinalize.length > 0) summaryBits.push(`${toFinalize.length} finalized`);
+      if (toRound2.length > 0) summaryBits.push(`${toRound2.length} moved to Round 2`);
+      showToast(`Round 1 ended: ${summaryBits.join(", ")}.`, "success");
+    },
+  });
+}
+
+function handleUnlockQuestionClick(mechId, question, qIndex) {
+  const actor = getCurrentActorLabel();
+  if (!actor) {
+    showToast("Select your Role in the top bar first.", "info");
+    return;
+  }
+
+  openConfirmModal({
+    title: `Unlock Q${qIndex + 1}`,
+    message: `Reopen Q${qIndex + 1} to Round 1? Existing Round 1 votes will be preserved so more teammates can vote.`,
+    confirmLabel: "Unlock & Reopen",
+    danger: false,
+    onConfirm: async () => {
+      await unlockQuestion(mechId, question.id);
+      expandedHistory.delete(question.id);
+      expandedManualLock.delete(question.id);
+      dirtyFinalInputs.delete(question.id);
+      dirtyLockInputs.delete(question.id);
+      showToast(`Q${qIndex + 1} reopened to Round 1.`, "info");
+    },
+  });
+}
+
+/* ===================================
+ * STAGE BODY BUILDERS (PER STAGE)
+ * =================================== */
+
+function buildRound1StageBody(mechId, question, qIndex, cardEl) {
+  const wrap = document.createElement("div");
+  wrap.className = "options-list";
 
   const options = Array.isArray(question.options) ? question.options : [];
   options.forEach((opt, optIdx) => {
@@ -304,7 +601,7 @@ function buildQuestionCard(mechId, question, index) {
 
     optBtn.append(optMain, votersWrap);
     optBtn.addEventListener("click", () => {
-      handleToggleOption(mechId, question, opt, card);
+      handleToggleRound1Option(mechId, question, qIndex, opt, cardEl);
     });
 
     optItem.appendChild(optBtn);
@@ -324,7 +621,7 @@ function buildQuestionCard(mechId, question, index) {
       customInput.setAttribute("data-custom-opt-id", opt.id);
       customInput.setAttribute(
         "aria-label",
-        `Custom answer for Question ${index + 1}`
+        `Custom answer for Question ${qIndex + 1}`
       );
 
       const saveBtn = document.createElement("button");
@@ -347,12 +644,26 @@ function buildQuestionCard(mechId, question, index) {
       customInput.addEventListener("keydown", (event) => {
         if (event.key === "Enter") {
           event.preventDefault();
-          handleSaveCustomAnswer(mechId, question, opt.id, customInput, dirtyHint);
+          handleSaveRound1Custom(
+            mechId,
+            question,
+            qIndex,
+            opt.id,
+            customInput,
+            dirtyHint
+          );
         }
       });
 
       saveBtn.addEventListener("click", () => {
-        handleSaveCustomAnswer(mechId, question, opt.id, customInput, dirtyHint);
+        handleSaveRound1Custom(
+          mechId,
+          question,
+          qIndex,
+          opt.id,
+          customInput,
+          dirtyHint
+        );
       });
 
       inputRow.append(customInput, saveBtn, dirtyHint);
@@ -365,12 +676,407 @@ function buildQuestionCard(mechId, question, index) {
       optItem.appendChild(customPanel);
     }
 
+    wrap.appendChild(optItem);
+  });
+
+  return wrap;
+}
+
+function buildRound2StageBody(mechId, question, qIndex, cardEl) {
+  const fragment = document.createElement("div");
+
+  // Round 1 Reference Strip
+  const r1Strip = document.createElement("div");
+  r1Strip.className = "round1-summary-strip";
+  r1Strip.setAttribute("data-r1-summary", question.id);
+
+  const hint = document.createElement("p");
+  hint.className = "round2-hint";
+  hint.textContent =
+    "Round 2 Final Vote — Choose strictly ONE final option below, or manually lock a consensus decision.";
+
+  // Single-Choice Options List
+  const optionsList = document.createElement("div");
+  optionsList.className = "options-list";
+
+  const options = Array.isArray(question.options) ? question.options : [];
+  options.forEach((opt, optIdx) => {
+    const optItem = document.createElement("div");
+    optItem.className = "option-item";
+    optItem.setAttribute("data-r2-opt-item", opt.id);
+
+    const optBtn = document.createElement("button");
+    optBtn.type = "button";
+    optBtn.className = "option-btn";
+    optBtn.setAttribute("data-r2-opt-btn", opt.id);
+
+    const optMain = document.createElement("div");
+    optMain.className = "option-main";
+
+    const letter = document.createElement("span");
+    letter.className = "option-letter option-letter-radio";
+    letter.textContent = getOptionLetter(optIdx);
+
+    const label = document.createElement("span");
+    label.className = "option-text";
+    label.textContent = opt.text || "";
+
+    optMain.append(letter, label);
+
+    const votersWrap = document.createElement("div");
+    votersWrap.className = "option-voters";
+    votersWrap.setAttribute("data-r2-opt-voters", opt.id);
+
+    optBtn.append(optMain, votersWrap);
+    optBtn.addEventListener("click", () => {
+      handleSelectRound2Option(mechId, question, qIndex, opt, cardEl);
+    });
+
+    optItem.appendChild(optBtn);
+
+    if (opt.isCustom === true) {
+      const customPanel = document.createElement("div");
+      customPanel.className = "custom-option-panel";
+
+      const inputRow = document.createElement("div");
+      inputRow.className = "custom-input-row";
+
+      const customInput = document.createElement("input");
+      customInput.type = "text";
+      customInput.className = "text-input";
+      customInput.placeholder = "Write your final custom option...";
+      customInput.setAttribute("data-final-custom-input", question.id);
+      customInput.setAttribute("data-final-custom-opt-id", opt.id);
+      customInput.setAttribute(
+        "aria-label",
+        `Round 2 custom answer for Question ${qIndex + 1}`
+      );
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "btn btn-primary btn-sm";
+      saveBtn.textContent = "Save Final Vote";
+      saveBtn.setAttribute("data-final-custom-save", question.id);
+
+      const dirtyHint = document.createElement("span");
+      dirtyHint.className = "custom-dirty-hint";
+      dirtyHint.textContent = "Unsaved";
+      dirtyHint.setAttribute("data-final-custom-dirty", question.id);
+      dirtyHint.hidden = true;
+
+      customInput.addEventListener("input", () => {
+        dirtyFinalInputs.add(question.id);
+        dirtyHint.hidden = false;
+      });
+
+      customInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          handleSaveRound2Custom(
+            mechId,
+            question,
+            qIndex,
+            opt.id,
+            customInput,
+            dirtyHint
+          );
+        }
+      });
+
+      saveBtn.addEventListener("click", () => {
+        handleSaveRound2Custom(
+          mechId,
+          question,
+          qIndex,
+          opt.id,
+          customInput,
+          dirtyHint
+        );
+      });
+
+      inputRow.append(customInput, saveBtn, dirtyHint);
+
+      const answersList = document.createElement("div");
+      answersList.className = "custom-answers-list";
+      answersList.setAttribute("data-final-custom-answers", question.id);
+
+      customPanel.append(inputRow, answersList);
+      optItem.appendChild(customPanel);
+    }
+
     optionsList.appendChild(optItem);
   });
 
-  card.appendChild(optionsList);
+  // Manual Tie-Break / Confirm & Lock Panel
+  const lockPanel = document.createElement("div");
+  lockPanel.className = "manual-lock-panel";
+  lockPanel.setAttribute("data-manual-lock", question.id);
 
-  // Collapsible Comments Drawer
+  const lockToggle = document.createElement("button");
+  lockToggle.type = "button";
+  lockToggle.className = "manual-lock-toggle";
+  lockToggle.setAttribute("data-manual-lock-toggle", question.id);
+  lockToggle.setAttribute("aria-expanded", "false");
+  lockToggle.textContent = "🔒 Confirm & Lock Final Answer ▸";
+
+  const lockBody = document.createElement("div");
+  lockBody.className = "manual-lock-body";
+  lockBody.setAttribute("data-manual-lock-body", question.id);
+  lockBody.hidden = true;
+
+  lockToggle.addEventListener("click", () => {
+    if (expandedManualLock.has(question.id)) {
+      expandedManualLock.delete(question.id);
+    } else {
+      expandedManualLock.add(question.id);
+    }
+    const isOpen = expandedManualLock.has(question.id);
+    lockBody.hidden = !isOpen;
+    lockToggle.setAttribute("aria-expanded", String(isOpen));
+    lockToggle.textContent = `🔒 Confirm & Lock Final Answer ${
+      isOpen ? "▾" : "▸"
+    }`;
+  });
+
+  const lockForm = document.createElement("form");
+  lockForm.className = "manual-lock-form";
+  lockForm.noValidate = true;
+
+  const selectRow = document.createElement("div");
+  selectRow.className = "manual-lock-row";
+
+  const lockSelect = document.createElement("select");
+  lockSelect.className = "select-input";
+  lockSelect.setAttribute("data-lock-select", question.id);
+  lockSelect.setAttribute(
+    "aria-label",
+    `Select final answer to lock for Question ${qIndex + 1}`
+  );
+  selectRow.appendChild(lockSelect);
+
+  const customLockInput = document.createElement("input");
+  customLockInput.type = "text";
+  customLockInput.className = "text-input";
+  customLockInput.placeholder = "Enter custom final answer...";
+  customLockInput.setAttribute("data-lock-custom-input", question.id);
+  customLockInput.hidden = true;
+
+  lockSelect.addEventListener("change", () => {
+    dirtyLockInputs.add(question.id);
+    customLockInput.hidden = lockSelect.value !== "__custom__";
+    if (!customLockInput.hidden) {
+      customLockInput.focus();
+    }
+  });
+
+  customLockInput.addEventListener("input", () => {
+    dirtyLockInputs.add(question.id);
+  });
+
+  const noteRow = document.createElement("div");
+  noteRow.className = "manual-lock-row";
+
+  const noteInput = document.createElement("input");
+  noteInput.type = "text";
+  noteInput.className = "text-input";
+  noteInput.placeholder = "Optional rationale (e.g. Agreed in Discord)";
+  noteInput.setAttribute("data-lock-note-input", question.id);
+  noteInput.addEventListener("input", () => {
+    dirtyLockInputs.add(question.id);
+  });
+
+  const lockBtn = document.createElement("button");
+  lockBtn.type = "submit";
+  lockBtn.className = "btn btn-primary btn-sm";
+  lockBtn.textContent = "Lock Decision";
+  lockBtn.setAttribute("data-lock-submit", question.id);
+
+  noteRow.append(noteInput, lockBtn);
+  lockForm.append(selectRow, customLockInput, noteRow);
+
+  lockForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const actor = getCurrentActorLabel();
+    if (!actor) {
+      showToast("Select your Role in the top bar first.", "info");
+      return;
+    }
+
+    const selectedVal = lockSelect.value;
+    if (!selectedVal) {
+      showToast("Choose a final answer to lock.", "info");
+      return;
+    }
+
+    let optionId = "";
+    let optionLabel = "";
+    let text = "";
+
+    if (selectedVal === "__custom__") {
+      const customFinal = customLockInput.value.trim();
+      if (!customFinal) {
+        showToast("Enter the custom final answer text.", "info");
+        customLockInput.focus();
+        return;
+      }
+      const customOpt = options.find((o) => o?.isCustom === true);
+      optionId = customOpt?.id || "custom";
+      optionLabel = "Custom";
+      text = customFinal;
+    } else if (selectedVal.startsWith("custom::")) {
+      const customOpt = options.find((o) => o?.isCustom === true);
+      optionId = customOpt?.id || "custom";
+      optionLabel = "Custom";
+      text = selectedVal.slice("custom::".length);
+    } else if (selectedVal.startsWith("opt::")) {
+      const targetOptId = selectedVal.slice("opt::".length);
+      const idx = options.findIndex((o) => o && o.id === targetOptId);
+      const optObj = idx >= 0 ? options[idx] : null;
+      optionId = targetOptId;
+      optionLabel = idx >= 0 ? getOptionLetter(idx) : targetOptId;
+      text = optObj?.text || targetOptId;
+    }
+
+    const note = noteInput.value.trim();
+    lockBtn.disabled = true;
+    try {
+      await saveDecision(mechId, question.id, {
+        optionId,
+        optionLabel,
+        text,
+        note,
+        mode: "manual",
+        lockedBy: actor,
+      });
+      dirtyLockInputs.delete(question.id);
+      expandedManualLock.delete(question.id);
+      showToast(`Q${qIndex + 1} decision locked by ${actor}!`, "success");
+    } catch (error) {
+      console.error("Failed to lock decision:", error);
+      showToast(error?.message || "Could not lock decision.", "error");
+      lockBtn.disabled = false;
+    }
+  });
+
+  lockBody.appendChild(lockForm);
+  lockPanel.append(lockToggle, lockBody);
+
+  fragment.append(r1Strip, hint, optionsList, lockPanel);
+  return fragment;
+}
+
+function buildFinalizedStageBody(question) {
+  const wrap = document.createElement("div");
+
+  // Official Decision Box
+  const decisionBox = document.createElement("div");
+  decisionBox.className = "decision-box";
+  decisionBox.setAttribute("data-decision-box", question.id);
+
+  // Frozen Vote History Drawer (collapsed by default)
+  const historySection = document.createElement("div");
+  historySection.className = "vote-history-section";
+
+  const historyToggle = document.createElement("button");
+  historyToggle.type = "button";
+  historyToggle.className = "vote-history-toggle";
+  historyToggle.setAttribute("data-history-toggle", question.id);
+  historyToggle.setAttribute("aria-expanded", "false");
+  historyToggle.textContent = "▸ View Vote History";
+
+  const historyBody = document.createElement("div");
+  historyBody.className = "vote-history-body";
+  historyBody.setAttribute("data-history-body", question.id);
+  historyBody.hidden = true;
+
+  historyToggle.addEventListener("click", () => {
+    if (expandedHistory.has(question.id)) {
+      expandedHistory.delete(question.id);
+    } else {
+      expandedHistory.add(question.id);
+    }
+    const isOpen = expandedHistory.has(question.id);
+    historyBody.hidden = !isOpen;
+    historyToggle.setAttribute("aria-expanded", String(isOpen));
+    historyToggle.textContent = isOpen
+      ? "▾ Hide Vote History"
+      : "▸ View Vote History";
+  });
+
+  historySection.append(historyToggle, historyBody);
+  wrap.append(decisionBox, historySection);
+  return wrap;
+}
+
+/* ===================================
+ * QUESTION CARD SHELL (PERSISTENT)
+ * =================================== */
+
+function buildQuestionCard(mechId, question, index) {
+  const card = document.createElement("article");
+  card.id = `question-card-${question.id}`;
+  card.className = "card question-card";
+  card.setAttribute("data-q-id", question.id);
+  card.setAttribute("data-q-tag", question.tag || "");
+
+  // Card Header
+  const header = document.createElement("div");
+  header.className = "question-header";
+
+  const headerLeft = document.createElement("div");
+  headerLeft.className = "question-header-left";
+
+  const numBadge = document.createElement("span");
+  numBadge.className = "question-number-badge";
+  numBadge.textContent = `Q${index + 1}`;
+  headerLeft.appendChild(numBadge);
+
+  if (question.tag) {
+    const tagBadge = document.createElement("span");
+    tagBadge.className = "question-tag-badge";
+    tagBadge.textContent = question.tag;
+    headerLeft.appendChild(tagBadge);
+  }
+
+  const headerRight = document.createElement("div");
+  headerRight.className = "question-header-right";
+
+  const statusBadge = document.createElement("span");
+  statusBadge.className = "badge badge-neutral";
+  statusBadge.setAttribute("data-q-status", question.id);
+  statusBadge.textContent = "No Votes";
+
+  const secondaryStatusBadge = document.createElement("span");
+  secondaryStatusBadge.className = "badge badge-danger";
+  secondaryStatusBadge.setAttribute("data-q-substatus", question.id);
+  secondaryStatusBadge.hidden = true;
+
+  const headerActionSlot = document.createElement("div");
+  headerActionSlot.setAttribute("data-q-header-action", question.id);
+
+  headerRight.append(statusBadge, secondaryStatusBadge, headerActionSlot);
+  header.append(headerLeft, headerRight);
+
+  // Question Text & Description
+  const qText = document.createElement("h2");
+  qText.className = "question-text";
+  qText.textContent = question.text || "";
+
+  card.append(header, qText);
+
+  if (question.description) {
+    const qDesc = document.createElement("p");
+    qDesc.className = "question-desc";
+    qDesc.textContent = question.description;
+    card.appendChild(qDesc);
+  }
+
+  // Stage-specific body slot (rebuilt ONLY when question's stage changes)
+  const stageBody = document.createElement("div");
+  stageBody.setAttribute("data-q-stage-body", question.id);
+  card.appendChild(stageBody);
+
+  // Persistent Collapsible Comments Drawer (never destroyed on stage changes!)
   const commentsSection = document.createElement("div");
   commentsSection.className = "comments-section";
 
@@ -396,7 +1102,9 @@ function buildQuestionCard(mechId, question, index) {
     commentsBody.hidden = !isExpanded;
     toggleBtn.setAttribute("aria-expanded", String(isExpanded));
     const currentCount = toggleBtn.getAttribute("data-comment-count") || "0";
-    toggleBtn.textContent = `💬 Comments (${currentCount}) ${isExpanded ? "▾" : "▸"}`;
+    toggleBtn.textContent = `💬 Comments (${currentCount}) ${
+      isExpanded ? "▾" : "▸"
+    }`;
   });
 
   const commentsList = document.createElement("div");
@@ -508,7 +1216,13 @@ function buildMechanicSkeleton(container, mech) {
   statsRow.className = "mechanic-stats-row";
 
   heroMeta.append(tagsWrap, statsRow);
-  heroBody.append(heroTop, heroMeta);
+
+  // Action bar (End Round 1 button)
+  const actionBar = document.createElement("div");
+  actionBar.id = "mech-action-bar";
+  actionBar.className = "mech-action-bar";
+
+  heroBody.append(heroTop, heroMeta, actionBar);
   heroCard.append(accent, heroBody);
 
   // Banners
@@ -567,7 +1281,6 @@ function jumpToQuestion(shell, qId) {
   }
 
   targetCard.classList.remove("flash-highlight");
-  // Restart highlight animation cleanly
   void targetCard.offsetWidth;
   targetCard.classList.add("flash-highlight");
   window.setTimeout(() => {
@@ -575,8 +1288,371 @@ function jumpToQuestion(shell, qId) {
   }, 1500);
 }
 
+/* ===================================
+ * STAGE PATCHING HELPERS
+ * =================================== */
+
+function patchRound1Body(card, q, phase, myVote, currentRoleKey) {
+  const mySelectedOptions =
+    myVote?.options && typeof myVote.options === "object" ? myVote.options : {};
+  const options = Array.isArray(q.options) ? q.options : [];
+
+  for (const opt of options) {
+    const optItem = card.querySelector(`[data-opt-item="${opt.id}"]`);
+    if (!optItem) continue;
+
+    const isSelected = Boolean(mySelectedOptions[opt.id]);
+    optItem.classList.toggle("is-selected", isSelected);
+    optItem.classList.toggle("is-disabled", !state.selectedRole);
+
+    const votersWrap = optItem.querySelector(`[data-opt-voters="${opt.id}"]`);
+    if (votersWrap) {
+      votersWrap.replaceChildren();
+      const voters = phase.round1.votersByOption[opt.id] || [];
+      for (const voter of voters) {
+        const pill = document.createElement("span");
+        const isSelf = currentRoleKey && voter.roleKey === currentRoleKey;
+        pill.className = isSelf ? "voter-pill voter-pill-self" : "voter-pill";
+        pill.textContent = voter.role;
+        votersWrap.appendChild(pill);
+      }
+    }
+  }
+
+  const customInput = card.querySelector(`[data-custom-input="${q.id}"]`);
+  const customSaveBtn = card.querySelector(`[data-custom-save="${q.id}"]`);
+  const customDirtyHint = card.querySelector(`[data-custom-dirty="${q.id}"]`);
+  if (customInput) {
+    customInput.disabled = !state.selectedRole;
+    customInput.placeholder = state.selectedRole
+      ? "Write your custom option..."
+      : "Select your role in the top bar to write a custom option...";
+    if (customSaveBtn) {
+      customSaveBtn.disabled = !state.selectedRole;
+    }
+
+    const savedCustomText =
+      typeof myVote?.customText === "string" ? myVote.customText : "";
+    const isFocused = document.activeElement === customInput;
+    if (!dirtyCustomInputs.has(q.id) && !isFocused) {
+      if (customInput.value !== savedCustomText) {
+        customInput.value = savedCustomText;
+      }
+    }
+    if (customDirtyHint) {
+      customDirtyHint.hidden = !dirtyCustomInputs.has(q.id);
+    }
+  }
+
+  const customAnswersHost = card.querySelector(
+    `[data-custom-answers="${q.id}"]`
+  );
+  if (customAnswersHost) {
+    customAnswersHost.replaceChildren();
+    for (const ans of phase.round1.customAnswers) {
+      const chip = document.createElement("div");
+      chip.className = "custom-answer-chip";
+
+      const roleStrong = document.createElement("strong");
+      roleStrong.className = "custom-answer-role";
+      roleStrong.textContent = ans.role;
+
+      const sepAndQuote = document.createElement("span");
+      sepAndQuote.textContent = `: "${ans.text}"`;
+
+      chip.append(roleStrong, sepAndQuote);
+      customAnswersHost.appendChild(chip);
+    }
+  }
+}
+
+function patchRound2Body(card, q, phase, myFinalVote, currentRoleKey) {
+  const options = Array.isArray(q.options) ? q.options : [];
+
+  // 1. Round 1 Reference Strip
+  const r1Strip = card.querySelector(`[data-r1-summary="${q.id}"]`);
+  if (r1Strip) {
+    r1Strip.replaceChildren();
+    const label = document.createElement("span");
+    label.className = "round1-summary-label";
+    label.textContent = "Round 1 votes:";
+    r1Strip.appendChild(label);
+
+    const tallies = [];
+    options.forEach((opt, idx) => {
+      const count = (phase.round1.votersByOption[opt.id] || []).length;
+      if (count > 0) {
+        tallies.push(`${getOptionLetter(idx)} (${count})`);
+      }
+    });
+
+    const summaryText = document.createElement("span");
+    summaryText.textContent =
+      tallies.length > 0 ? tallies.join(", ") : "None recorded";
+    r1Strip.appendChild(summaryText);
+  }
+
+  // 2. Single-choice Round 2 options
+  for (const opt of options) {
+    const optItem = card.querySelector(`[data-r2-opt-item="${opt.id}"]`);
+    if (!optItem) continue;
+
+    const isSelected = Boolean(myFinalVote && myFinalVote.optionId === opt.id);
+    optItem.classList.toggle("is-selected", isSelected);
+    optItem.classList.toggle("is-disabled", !state.selectedRole);
+
+    const votersWrap = optItem.querySelector(
+      `[data-r2-opt-voters="${opt.id}"]`
+    );
+    if (votersWrap) {
+      votersWrap.replaceChildren();
+      const voters = phase.round2.votersByOption[opt.id] || [];
+      for (const voter of voters) {
+        const pill = document.createElement("span");
+        const isSelf = currentRoleKey && voter.roleKey === currentRoleKey;
+        pill.className = isSelf ? "voter-pill voter-pill-self" : "voter-pill";
+        pill.textContent = voter.role;
+        votersWrap.appendChild(pill);
+      }
+    }
+  }
+
+  // 3. Round 2 Custom Option D input (typing-safe!)
+  const finalCustomInput = card.querySelector(
+    `[data-final-custom-input="${q.id}"]`
+  );
+  const finalCustomSaveBtn = card.querySelector(
+    `[data-final-custom-save="${q.id}"]`
+  );
+  const finalCustomDirty = card.querySelector(
+    `[data-final-custom-dirty="${q.id}"]`
+  );
+  if (finalCustomInput) {
+    finalCustomInput.disabled = !state.selectedRole;
+    finalCustomInput.placeholder = state.selectedRole
+      ? "Write your final custom option..."
+      : "Select your role in the top bar to write a custom option...";
+    if (finalCustomSaveBtn) {
+      finalCustomSaveBtn.disabled = !state.selectedRole;
+    }
+
+    const savedCustom =
+      typeof myFinalVote?.customText === "string" ? myFinalVote.customText : "";
+    const isFocused = document.activeElement === finalCustomInput;
+    if (!dirtyFinalInputs.has(q.id) && !isFocused) {
+      if (finalCustomInput.value !== savedCustom) {
+        finalCustomInput.value = savedCustom;
+      }
+    }
+    if (finalCustomDirty) {
+      finalCustomDirty.hidden = !dirtyFinalInputs.has(q.id);
+    }
+  }
+
+  const finalAnswersHost = card.querySelector(
+    `[data-final-custom-answers="${q.id}"]`
+  );
+  if (finalAnswersHost) {
+    finalAnswersHost.replaceChildren();
+    for (const ans of phase.round2.customAnswers) {
+      const chip = document.createElement("div");
+      chip.className = "custom-answer-chip";
+
+      const roleStrong = document.createElement("strong");
+      roleStrong.className = "custom-answer-role";
+      roleStrong.textContent = ans.role;
+
+      const sepAndQuote = document.createElement("span");
+      sepAndQuote.textContent = `: "${ans.text}"`;
+
+      chip.append(roleStrong, sepAndQuote);
+      finalAnswersHost.appendChild(chip);
+    }
+  }
+
+  // 4. Manual Lock Panel (preserve open state & user-typed inputs!)
+  const lockToggle = card.querySelector(`[data-manual-lock-toggle="${q.id}"]`);
+  const lockBody = card.querySelector(`[data-manual-lock-body="${q.id}"]`);
+  const isLockOpen = expandedManualLock.has(q.id);
+  if (lockToggle) {
+    lockToggle.setAttribute("aria-expanded", String(isLockOpen));
+    lockToggle.textContent = `🔒 Confirm & Lock Final Answer ${
+      isLockOpen ? "▾" : "▸"
+    }`;
+  }
+  if (lockBody) {
+    lockBody.hidden = !isLockOpen;
+  }
+
+  const lockSelect = card.querySelector(`[data-lock-select="${q.id}"]`);
+  if (lockSelect) {
+    const customTextsSeen = new Set();
+    const uniqueCustoms = [];
+    for (const ans of [
+      ...phase.round1.customAnswers,
+      ...phase.round2.customAnswers,
+    ]) {
+      const trimmed = (ans.text || "").trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      if (!customTextsSeen.has(lower)) {
+        customTextsSeen.add(lower);
+        uniqueCustoms.push(trimmed);
+      }
+    }
+
+    const optionDefs = [];
+    options.forEach((opt, idx) => {
+      if (opt?.isCustom === true) return;
+      optionDefs.push({
+        value: `opt::${opt.id}`,
+        label: `${getOptionLetter(idx)}: ${opt.text}`,
+      });
+    });
+    for (const ct of uniqueCustoms) {
+      optionDefs.push({
+        value: `custom::${ct}`,
+        label: `Custom: "${ct}"`,
+      });
+    }
+    optionDefs.push({
+      value: "__custom__",
+      label: "Custom final answer...",
+    });
+
+    const sig = JSON.stringify(optionDefs);
+    if (lockSelect.getAttribute("data-options-sig") !== sig) {
+      const prevVal = lockSelect.value;
+      lockSelect.setAttribute("data-options-sig", sig);
+      lockSelect.replaceChildren();
+      for (const def of optionDefs) {
+        const optEl = document.createElement("option");
+        optEl.value = def.value;
+        optEl.textContent = def.label;
+        lockSelect.appendChild(optEl);
+      }
+      if (prevVal && optionDefs.some((d) => d.value === prevVal)) {
+        lockSelect.value = prevVal;
+      } else if (optionDefs.length > 0) {
+        lockSelect.value = optionDefs[0].value;
+      }
+    }
+
+    const customLockInput = card.querySelector(
+      `[data-lock-custom-input="${q.id}"]`
+    );
+    if (customLockInput) {
+      customLockInput.hidden = lockSelect.value !== "__custom__";
+    }
+  }
+}
+
+function renderVoteHistoryGroup(titleText, options, summary) {
+  const group = document.createElement("div");
+
+  const heading = document.createElement("h3");
+  heading.className = "vote-history-group-title";
+  heading.textContent = titleText;
+  group.appendChild(heading);
+
+  if (summary.voterCount === 0) {
+    const empty = document.createElement("p");
+    empty.className = "vote-history-empty";
+    empty.textContent = "No votes recorded.";
+    group.appendChild(empty);
+    return group;
+  }
+
+  options.forEach((opt, idx) => {
+    const voters = summary.votersByOption[opt.id] || [];
+    if (voters.length === 0) return;
+
+    const row = document.createElement("div");
+    row.className = "vote-history-row";
+
+    const label = document.createElement("span");
+    label.textContent = `${getOptionLetter(idx)}: ${opt.text}`;
+
+    const pills = document.createElement("div");
+    pills.className = "option-voters";
+    for (const v of voters) {
+      const pill = document.createElement("span");
+      pill.className = "voter-pill";
+      pill.textContent =
+        opt.isCustom && v.customText ? `${v.role} ("${v.customText}")` : v.role;
+      pills.appendChild(pill);
+    }
+
+    row.append(label, pills);
+    group.appendChild(row);
+  });
+
+  return group;
+}
+
+function patchFinalizedBody(card, q, phase) {
+  const decision = phase.decision;
+  const decisionBox = card.querySelector(`[data-decision-box="${q.id}"]`);
+  if (decisionBox && decision) {
+    decisionBox.replaceChildren();
+
+    const choiceRow = document.createElement("div");
+    choiceRow.className = "decision-box-choice";
+
+    const labelChip = document.createElement("span");
+    labelChip.className = "decision-box-label";
+    labelChip.textContent = decision.optionLabel || "Final";
+
+    const choiceText = document.createElement("span");
+    choiceText.className = "decision-box-text";
+    choiceText.textContent = decision.text || decision.optionId || "";
+
+    choiceRow.append(labelChip, choiceText);
+    decisionBox.appendChild(choiceRow);
+
+    if (decision.note && decision.note.trim()) {
+      const noteEl = document.createElement("p");
+      noteEl.className = "decision-box-note";
+      noteEl.textContent = `Note: ${decision.note.trim()}`;
+      decisionBox.appendChild(noteEl);
+    }
+
+    const metaEl = document.createElement("div");
+    metaEl.className = "decision-box-meta";
+    const byText = decision.lockedBy || "Finalized";
+    metaEl.textContent =
+      decision.mode === "manual" ? `Locked by ${byText}` : byText;
+    decisionBox.appendChild(metaEl);
+  }
+
+  const historyToggle = card.querySelector(`[data-history-toggle="${q.id}"]`);
+  const historyBody = card.querySelector(`[data-history-body="${q.id}"]`);
+  const isOpen = expandedHistory.has(q.id);
+  if (historyToggle) {
+    historyToggle.setAttribute("aria-expanded", String(isOpen));
+    historyToggle.textContent = isOpen
+      ? "▾ Hide Vote History"
+      : "▸ View Vote History";
+  }
+  if (historyBody) {
+    historyBody.hidden = !isOpen;
+    historyBody.replaceChildren();
+    const options = Array.isArray(q.options) ? q.options : [];
+    historyBody.appendChild(
+      renderVoteHistoryGroup("Round 1 Votes", options, phase.round1)
+    );
+    if (phase.round2.voterCount > 0) {
+      historyBody.appendChild(
+        renderVoteHistoryGroup("Round 2 Final Votes", options, phase.round2)
+      );
+    }
+  }
+}
+
 function patchMechanicView(container, mech) {
-  const shell = container.querySelector(`[data-mechanic-shell="${mech.metadata.id}"]`);
+  const shell = container.querySelector(
+    `[data-mechanic-shell="${mech.metadata.id}"]`
+  );
   if (!shell) return;
 
   const meta = mech.metadata;
@@ -585,9 +1661,9 @@ function patchMechanicView(container, mech) {
   const stats = getMechanicStats(mech);
   const currentRoleKey = state.selectedRole ? roleToKey(state.selectedRole) : "";
 
-  // If user changed their selected role, clear dirty markers so custom inputs reflect the new role
   if (lastPatchedRoleKey !== currentRoleKey) {
     dirtyCustomInputs.clear();
+    dirtyFinalInputs.clear();
     lastPatchedRoleKey = currentRoleKey;
   }
 
@@ -630,18 +1706,60 @@ function patchMechanicView(container, mech) {
       return b;
     };
 
-    statsHost.append(
-      makeStatBadge(`${stats.totalQuestions} Questions`, "neutral"),
+    const allFinalized =
+      stats.totalQuestions > 0 && stats.finalizedCount === stats.totalQuestions;
+    statsHost.appendChild(
       makeStatBadge(
-        `${stats.alignedCount} Aligned`,
-        stats.alignedCount > 0 ? "success" : "neutral"
-      ),
-      makeStatBadge(
-        `${stats.conflictCount} Conflict${stats.conflictCount === 1 ? "" : "s"}`,
-        stats.conflictCount > 0 ? "danger" : "neutral"
-      ),
+        `${stats.finalizedCount}/${stats.totalQuestions} Finalized`,
+        allFinalized ? "success" : "neutral"
+      )
+    );
+    if (stats.round2Count > 0) {
+      statsHost.appendChild(
+        makeStatBadge(`⚡ ${stats.round2Count} Round 2`, "round2")
+      );
+    }
+    if (stats.conflictCount > 0) {
+      statsHost.appendChild(
+        makeStatBadge(
+          `${stats.conflictCount} Conflict${
+            stats.conflictCount === 1 ? "" : "s"
+          }`,
+          "danger"
+        )
+      );
+    }
+    statsHost.appendChild(
       makeStatBadge(`Min Voters: ${meta.minVoters || 2}`, "neutral")
     );
+  }
+
+  // Mechanic Action Bar ("End Round 1 -> Start Final Round")
+  const actionBar = shell.querySelector("#mech-action-bar");
+  if (actionBar) {
+    actionBar.replaceChildren();
+    if (stats.round1Count > 0) {
+      actionBar.hidden = false;
+
+      const hintText = document.createElement("span");
+      hintText.className = "muted";
+      hintText.textContent = `${stats.round1Count} question${
+        stats.round1Count === 1 ? "" : "s"
+      } currently in Round 1.`;
+
+      const endR1Btn = document.createElement("button");
+      endR1Btn.type = "button";
+      endR1Btn.className = "btn btn-primary";
+      endR1Btn.textContent = "End Round 1 → Start Final Round";
+      endR1Btn.setAttribute("data-end-round-1", "true");
+      endR1Btn.addEventListener("click", () => {
+        handleEndRound1Click(meta.id);
+      });
+
+      actionBar.append(hintText, endR1Btn);
+    } else {
+      actionBar.hidden = true;
+    }
   }
 
   // 2. Patch Banners
@@ -658,7 +1776,16 @@ function patchMechanicView(container, mech) {
       bannerHost.appendChild(roleBanner);
     }
 
-    if (stats.conflictCount > 0) {
+    if (
+      stats.totalQuestions > 0 &&
+      stats.finalizedCount === stats.totalQuestions
+    ) {
+      const doneBanner = document.createElement("div");
+      doneBanner.className = "banner banner-success";
+      doneBanner.style.marginBottom = "0";
+      doneBanner.textContent = `✅ All ${stats.totalQuestions} questions finalized! Ready for export in Phase 5.`;
+      bannerHost.appendChild(doneBanner);
+    } else if (stats.conflictCount > 0) {
       const conflictBanner = document.createElement("div");
       conflictBanner.className = "banner banner-danger";
       conflictBanner.style.marginBottom = "0";
@@ -692,7 +1819,7 @@ function patchMechanicView(container, mech) {
     } else if (
       stats.totalQuestions > 0 &&
       stats.votedCount === stats.totalQuestions &&
-      stats.alignedCount === stats.totalQuestions
+      stats.alignedCount + stats.finalizedCount === stats.totalQuestions
     ) {
       const alignedBanner = document.createElement("div");
       alignedBanner.className = "banner banner-success";
@@ -767,104 +1894,134 @@ function patchMechanicView(container, mech) {
     applyQuestionTagFilter(shell);
   }
 
-  // 4. Patch Individual Question Cards (targeted updates only — never touch input focus!)
+  // 4. Patch Individual Question Cards (targeted stage + persistent comments)
   const votesByQ = mech.votes && typeof mech.votes === "object" ? mech.votes : {};
-  const decisionsByQ =
-    mech.decisions && typeof mech.decisions === "object" ? mech.decisions : {};
+  const finalVotesByQ =
+    mech.finalVotes && typeof mech.finalVotes === "object"
+      ? mech.finalVotes
+      : {};
   const commentsByQ =
     mech.comments && typeof mech.comments === "object" ? mech.comments : {};
 
-  for (const q of questions) {
+  questions.forEach((q, qIndex) => {
     const card = shell.querySelector(`#question-card-${q.id}`);
-    if (!card) continue;
+    if (!card) return;
 
-    const qVotes = votesByQ[q.id] || {};
-    const qDecision = decisionsByQ[q.id] || null;
-    const summary = getQuestionVoteSummary(q, qVotes, qDecision);
-    const myVote = currentRoleKey ? qVotes[currentRoleKey] || null : null;
-    const mySelectedOptions =
-      myVote?.options && typeof myVote.options === "object" ? myVote.options : {};
+    const phase = getQuestionPhaseState(q, mech);
+    const stageBody = card.querySelector(`[data-q-stage-body="${q.id}"]`);
 
-    // Status badge & card highlight classes
+    // Rebuild stage body ONLY if this question's stage changed
+    if (stageBody && mountedStageByQ.get(q.id) !== phase.stage) {
+      mountedStageByQ.set(q.id, phase.stage);
+      if (phase.stage === "finalized") {
+        stageBody.replaceChildren(buildFinalizedStageBody(q));
+      } else if (phase.stage === "round2") {
+        stageBody.replaceChildren(
+          buildRound2StageBody(meta.id, q, qIndex, card)
+        );
+      } else {
+        stageBody.replaceChildren(
+          buildRound1StageBody(meta.id, q, qIndex, card)
+        );
+      }
+    }
+
+    // Card stage classes
+    card.classList.toggle("stage-round2", phase.stage === "round2");
+    card.classList.toggle("stage-finalized", phase.stage === "finalized");
+    card.classList.toggle(
+      "is-conflict",
+      (phase.stage === "round1" && phase.round1.status === "conflict") ||
+        (phase.stage === "round2" && phase.round2.status === "conflict")
+    );
+    card.classList.toggle(
+      "is-aligned",
+      (phase.stage === "round1" && phase.round1.status === "aligned") ||
+        (phase.stage === "round2" && phase.round2.status === "aligned")
+    );
+
+    // Header Status Badges & Action Button
     const statusBadge = card.querySelector(`[data-q-status="${q.id}"]`);
-    if (statusBadge) {
-      const cfg = getStatusBadgeConfig(summary.status);
-      statusBadge.className = `badge badge-${cfg.variant}`;
-      statusBadge.textContent = cfg.label;
+    const subStatusBadge = card.querySelector(`[data-q-substatus="${q.id}"]`);
+    const actionSlot = card.querySelector(`[data-q-header-action="${q.id}"]`);
+
+    if (actionSlot) {
+      actionSlot.replaceChildren();
     }
-    card.classList.toggle("is-conflict", summary.status === "conflict");
-    card.classList.toggle("is-aligned", summary.status === "aligned");
-
-    // Options
-    const options = Array.isArray(q.options) ? q.options : [];
-    for (const opt of options) {
-      const optItem = card.querySelector(`[data-opt-item="${opt.id}"]`);
-      if (!optItem) continue;
-
-      const isSelected = Boolean(mySelectedOptions[opt.id]);
-      optItem.classList.toggle("is-selected", isSelected);
-      optItem.classList.toggle("is-disabled", !state.selectedRole);
-
-      const votersWrap = optItem.querySelector(`[data-opt-voters="${opt.id}"]`);
-      if (votersWrap) {
-        votersWrap.replaceChildren();
-        const voters = summary.votersByOption[opt.id] || [];
-        for (const voter of voters) {
-          const pill = document.createElement("span");
-          const isSelf = currentRoleKey && voter.roleKey === currentRoleKey;
-          pill.className = isSelf ? "voter-pill voter-pill-self" : "voter-pill";
-          pill.textContent = voter.role;
-          votersWrap.appendChild(pill);
-        }
-      }
+    if (subStatusBadge) {
+      subStatusBadge.hidden = true;
     }
 
-    // Custom Option D input & submitted custom answers (typing-safe!)
-    const customInput = card.querySelector(`[data-custom-input="${q.id}"]`);
-    const customSaveBtn = card.querySelector(`[data-custom-save="${q.id}"]`);
-    const customDirtyHint = card.querySelector(`[data-custom-dirty="${q.id}"]`);
-    if (customInput) {
-      customInput.disabled = !state.selectedRole;
-      customInput.placeholder = state.selectedRole
-        ? "Write your custom option..."
-        : "Select your role in the top bar to write a custom option...";
-      if (customSaveBtn) {
-        customSaveBtn.disabled = !state.selectedRole;
+    if (phase.stage === "finalized") {
+      if (statusBadge) {
+        statusBadge.className = "badge badge-success";
+        statusBadge.textContent = "🔒 Finalized";
       }
-
-      const savedCustomText =
-        typeof myVote?.customText === "string" ? myVote.customText : "";
-      const isFocused = document.activeElement === customInput;
-      if (!dirtyCustomInputs.has(q.id) && !isFocused) {
-        if (customInput.value !== savedCustomText) {
-          customInput.value = savedCustomText;
-        }
+      if (actionSlot) {
+        const unlockBtn = document.createElement("button");
+        unlockBtn.type = "button";
+        unlockBtn.className = "btn btn-ghost btn-sm";
+        unlockBtn.textContent = "🔓 Unlock / Reopen";
+        unlockBtn.setAttribute("data-unlock-q", q.id);
+        unlockBtn.addEventListener("click", () => {
+          handleUnlockQuestionClick(meta.id, q, qIndex);
+        });
+        actionSlot.appendChild(unlockBtn);
       }
-      if (customDirtyHint) {
-        customDirtyHint.hidden = !dirtyCustomInputs.has(q.id);
+      patchFinalizedBody(card, q, phase);
+    } else if (phase.stage === "round2") {
+      if (statusBadge) {
+        statusBadge.className = "badge badge-round2";
+        statusBadge.textContent = "⚡ Round 2 — Final Vote";
       }
+      if (subStatusBadge && phase.round2.status === "conflict") {
+        subStatusBadge.hidden = false;
+        subStatusBadge.className = "badge badge-danger";
+        subStatusBadge.textContent = "Conflict";
+      }
+      const myFinalVote = currentRoleKey
+        ? finalVotesByQ[q.id]?.[currentRoleKey] || null
+        : null;
+      patchRound2Body(card, q, phase, myFinalVote, currentRoleKey);
+    } else {
+      if (statusBadge) {
+        const cfg = getRound1StatusBadgeConfig(phase.round1.status);
+        statusBadge.className = `badge badge-${cfg.variant}`;
+        statusBadge.textContent = cfg.label;
+      }
+      if (actionSlot && phase.round1.status === "conflict") {
+        const moveBtn = document.createElement("button");
+        moveBtn.type = "button";
+        moveBtn.className = "btn btn-ghost btn-sm";
+        moveBtn.textContent = "Move to Round 2 →";
+        moveBtn.setAttribute("data-move-round2", q.id);
+        moveBtn.addEventListener("click", async () => {
+          const actor = getCurrentActorLabel();
+          if (!actor) {
+            showToast("Select your Role in the top bar first.", "info");
+            return;
+          }
+          moveBtn.disabled = true;
+          try {
+            await setQuestionRoundState(meta.id, q.id, "round2");
+            showToast(`Q${qIndex + 1} moved to Round 2 Final Vote.`, "info");
+          } catch (error) {
+            moveBtn.disabled = false;
+            showToast(
+              error?.message || "Could not move question to Round 2.",
+              "error"
+            );
+          }
+        });
+        actionSlot.appendChild(moveBtn);
+      }
+      const myVote = currentRoleKey
+        ? votesByQ[q.id]?.[currentRoleKey] || null
+        : null;
+      patchRound1Body(card, q, phase, myVote, currentRoleKey);
     }
 
-    const customAnswersHost = card.querySelector(`[data-custom-answers="${q.id}"]`);
-    if (customAnswersHost) {
-      customAnswersHost.replaceChildren();
-      for (const ans of summary.customAnswers) {
-        const chip = document.createElement("div");
-        chip.className = "custom-answer-chip";
-
-        const roleStrong = document.createElement("strong");
-        roleStrong.className = "custom-answer-role";
-        roleStrong.textContent = ans.role;
-
-        const sepAndQuote = document.createElement("span");
-        sepAndQuote.textContent = `: "${ans.text}"`;
-
-        chip.append(roleStrong, sepAndQuote);
-        customAnswersHost.appendChild(chip);
-      }
-    }
-
-    // Collapsible Comments Drawer
+    // Persistent Collapsible Comments Drawer
     const rawComments =
       commentsByQ[q.id] && typeof commentsByQ[q.id] === "object"
         ? commentsByQ[q.id]
@@ -964,7 +2121,6 @@ function patchMechanicView(container, mech) {
       }
     }
 
-    // Comment input state (never wipe text or steal focus!)
     const commentInput = card.querySelector(`[data-comment-input="${q.id}"]`);
     const commentSubmit = card.querySelector(`[data-comment-submit="${q.id}"]`);
     if (commentInput) {
@@ -976,7 +2132,7 @@ function patchMechanicView(container, mech) {
     if (commentSubmit) {
       commentSubmit.disabled = !state.selectedRole;
     }
-  }
+  });
 }
 
 /**
@@ -987,8 +2143,13 @@ export function unmountMechanicView() {
   mountedQuestionsSignature = null;
   activeQuestionTag = "ALL";
   lastPatchedRoleKey = null;
+  mountedStageByQ.clear();
   expandedComments.clear();
+  expandedHistory.clear();
+  expandedManualLock.clear();
   dirtyCustomInputs.clear();
+  dirtyFinalInputs.clear();
+  dirtyLockInputs.clear();
 }
 
 /**
@@ -1048,6 +2209,7 @@ export function renderMechanicView(container, mechId) {
     }
     mountedMechId = mechId;
     mountedQuestionsSignature = signature;
+    mountedStageByQ.clear();
     buildMechanicSkeleton(container, mech);
   }
 

@@ -322,3 +322,96 @@ export function deleteQuestionComment(mechId, qId, commentId) {
   }
   return remove(ref(db, `mechanics/${mechId}/comments/${qId}/${commentId}`));
 }
+
+/**
+ * Saves a single-choice Round 2 final vote directly under finalVotes/<qId>/<roleKey>.
+ */
+export function saveFinalVote(
+  mechId,
+  qId,
+  roleKey,
+  { role, optionId, customText = "" }
+) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return set(ref(db, `mechanics/${mechId}/finalVotes/${qId}/${roleKey}`), {
+    role,
+    optionId,
+    customText: typeof customText === "string" ? customText : "",
+    updatedAt: Date.now(),
+  });
+}
+
+/**
+ * Removes a role's Round 2 final vote directly under finalVotes/<qId>/<roleKey>.
+ */
+export function removeFinalVote(mechId, qId, roleKey) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return remove(ref(db, `mechanics/${mechId}/finalVotes/${qId}/${roleKey}`));
+}
+
+/**
+ * Sets or clears a question's roundState directly under roundState/<qId>.
+ */
+export function setQuestionRoundState(mechId, qId, roundValue) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  const targetRef = ref(db, `mechanics/${mechId}/roundState/${qId}`);
+  if (roundValue) {
+    return set(targetRef, roundValue);
+  }
+  return remove(targetRef);
+}
+
+/**
+ * Locks/finalizes a question by writing directly to decisions/<qId>.
+ */
+export function saveDecision(mechId, qId, decisionObj) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return set(ref(db, `mechanics/${mechId}/decisions/${qId}`), {
+    ...decisionObj,
+    lockedAt: Date.now(),
+  });
+}
+
+/**
+ * Unlocks a finalized question cleanly via direct child-ref deletes (non-admin safe),
+ * returning it to Round 1 with existing Round 1 votes intact.
+ */
+export function unlockQuestion(mechId, qId) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return Promise.all([
+    remove(ref(db, `mechanics/${mechId}/decisions/${qId}`)),
+    remove(ref(db, `mechanics/${mechId}/roundState/${qId}`)),
+    remove(ref(db, `mechanics/${mechId}/finalVotes/${qId}`)),
+  ]);
+}
+
+/**
+ * Batch-executes End Round 1 transitions using direct child-ref writes (non-admin safe).
+ */
+export function endRound1Batch(mechId, { toFinalize = [], toRound2 = [] }) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  const ops = [];
+  for (const item of toFinalize) {
+    if (item && item.qId && item.decision) {
+      ops.push(saveDecision(mechId, item.qId, item.decision));
+    }
+  }
+  for (const qId of toRound2) {
+    if (qId) {
+      ops.push(setQuestionRoundState(mechId, qId, "round2"));
+    }
+  }
+  return Promise.all(ops);
+}

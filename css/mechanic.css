@@ -542,3 +542,245 @@
     padding-left: 14px;
   }
 }
+
+/* Phase 4: Mechanic Action Bar */
+.mech-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.mech-action-bar:empty,
+.mech-action-bar[hidden] {
+  display: none;
+}
+
+.question-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Stage 2: Round 2 Accent & Reference Strip */
+.question-card.stage-round2 {
+  border-color: rgba(139, 92, 246, 0.6);
+  box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.18), var(--shadow-md);
+}
+
+.round1-summary-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  margin-top: 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-body);
+  border: 1px solid var(--border-color);
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.round1-summary-label {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.round2-hint {
+  margin: 10px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.option-letter-radio {
+  border-radius: 999px;
+}
+
+/* Manual Tie-Break / Confirm & Lock Panel */
+.manual-lock-panel {
+  margin-top: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-body);
+  overflow: hidden;
+}
+
+.manual-lock-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.manual-lock-toggle:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.manual-lock-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.manual-lock-body[hidden] {
+  display: none;
+}
+
+.manual-lock-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.manual-lock-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.manual-lock-row .select-input,
+.manual-lock-row .text-input {
+  flex: 1 1 220px;
+  height: 36px;
+}
+
+/* Stage 3: Finalized Card & Official Decision Box */
+.question-card.stage-finalized {
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.14), var(--shadow-md);
+}
+
+.decision-box {
+  margin-top: 12px;
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  background-color: var(--success-soft);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.decision-box-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.decision-box-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-sm);
+  background-color: var(--success);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.decision-box-text {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.decision-box-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.decision-box-meta {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+/* Frozen Vote History Drawer */
+.vote-history-section {
+  margin-top: 12px;
+}
+
+.vote-history-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vote-history-toggle:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-surface-hover);
+}
+
+.vote-history-body {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-body);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vote-history-body[hidden] {
+  display: none;
+}
+
+.vote-history-group-title {
+  margin: 0 0 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.vote-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+}
+
+.vote-history-empty {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}

@@ -220,6 +220,18 @@
   border-color: var(--border-color);
 }
 
+.badge-round2 {
+  background-color: rgba(139, 92, 246, 0.16);
+  color: #a78bfa;
+  border-color: rgba(139, 92, 246, 0.38);
+}
+
+[data-theme="light"] .badge-round2 {
+  background-color: rgba(124, 58, 237, 0.12);
+  color: #6d28d9;
+  border-color: rgba(124, 58, 237, 0.3);
+}
+
 .status-dot {
   width: 8px;
   height: 8px;

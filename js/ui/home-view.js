@@ -272,25 +272,23 @@ function createMechanicCard(item) {
     statusBadge.className = "badge badge-warning";
     statusBadge.textContent = "Draft — Awaiting Questions";
     metaRow.appendChild(statusBadge);
+  } else if (totalQuestions > 0 && stats.finalizedCount === totalQuestions) {
+    const allFinalizedBadge = document.createElement("span");
+    allFinalizedBadge.className = "badge badge-success";
+    allFinalizedBadge.textContent = `✅ All Finalized (${totalQuestions}/${totalQuestions})`;
+    metaRow.appendChild(allFinalizedBadge);
   } else {
-    const votedBadge = document.createElement("span");
-    const allVotedAndClean =
-      totalQuestions > 0 &&
-      stats.votedCount === totalQuestions &&
-      stats.conflictCount === 0;
-    votedBadge.className = allVotedAndClean
-      ? "badge badge-success"
-      : "badge badge-neutral";
-    votedBadge.textContent = `${stats.votedCount}/${totalQuestions} Voted`;
-    metaRow.appendChild(votedBadge);
-
     const finalizedBadge = document.createElement("span");
-    const allLocked = totalQuestions > 0 && lockedCount >= totalQuestions;
-    finalizedBadge.className = allLocked
-      ? "badge badge-success"
-      : "badge badge-neutral";
-    finalizedBadge.textContent = `${lockedCount}/${totalQuestions} Finalized`;
+    finalizedBadge.className = "badge badge-neutral";
+    finalizedBadge.textContent = `${stats.finalizedCount}/${totalQuestions} Finalized`;
     metaRow.appendChild(finalizedBadge);
+
+    if (stats.round2Count > 0) {
+      const round2Badge = document.createElement("span");
+      round2Badge.className = "badge badge-round2";
+      round2Badge.textContent = `⚡ ${stats.round2Count} Round 2`;
+      metaRow.appendChild(round2Badge);
+    }
 
     if (stats.conflictCount > 0) {
       const conflictBadge = document.createElement("span");
