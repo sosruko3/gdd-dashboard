@@ -12,6 +12,7 @@ import {
   set,
   update,
   remove,
+  push,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 import { firebaseConfig, isFirebaseConfigured } from "./firebase-config.js";
 
@@ -270,4 +271,54 @@ export function deleteMechanic(mechId) {
     return Promise.reject(new Error("Firebase Database is not initialized."));
   }
   return remove(ref(db, `mechanics/${mechId}`));
+}
+
+/**
+ * Saves a Round 1 multi-select vote for a role on a question.
+ */
+export function saveRound1Vote(mechId, qId, roleKey, voteObj) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return set(ref(db, `mechanics/${mechId}/votes/${qId}/${roleKey}`), {
+    role: voteObj.role,
+    options: voteObj.options || {},
+    customText: typeof voteObj.customText === "string" ? voteObj.customText : "",
+    updatedAt: Date.now(),
+  });
+}
+
+/**
+ * Removes a role's Round 1 vote entry cleanly when all options are deselected.
+ */
+export function removeRound1Vote(mechId, qId, roleKey) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return remove(ref(db, `mechanics/${mechId}/votes/${qId}/${roleKey}`));
+}
+
+/**
+ * Appends a new comment under a question's comments list.
+ */
+export function addQuestionComment(mechId, qId, { role, roleKey, text }) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return push(ref(db, `mechanics/${mechId}/comments/${qId}`), {
+    role,
+    roleKey,
+    text,
+    createdAt: Date.now(),
+  });
+}
+
+/**
+ * Deletes a comment by its Firebase push ID.
+ */
+export function deleteQuestionComment(mechId, qId, commentId) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+  return remove(ref(db, `mechanics/${mechId}/comments/${qId}/${commentId}`));
 }

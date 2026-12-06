@@ -7,6 +7,7 @@ import {
   deleteMechanic,
 } from "../firebase-service.js";
 import { SAMPLE_MECHANIC_JSON } from "../utils/json-validator.js";
+import { getMechanicStats } from "../utils/conflict-utils.js";
 import { showToast } from "./toast.js";
 import {
   openConfirmModal,
@@ -34,21 +35,15 @@ function getMechanicList() {
       questions,
     };
 
-    const decisions =
-      record?.decisions && typeof record.decisions === "object"
-        ? record.decisions
-        : {};
-    const lockedCount = questions.reduce(
-      (count, q) => (q && q.id && decisions[q.id] ? count + 1 : count),
-      0
-    );
+    const stats = getMechanicStats({ ...record, metadata: meta });
 
     return {
       meta,
       record,
+      stats,
       isDraft: questions.length === 0,
-      totalQuestions: questions.length,
-      lockedCount,
+      totalQuestions: stats.totalQuestions,
+      lockedCount: stats.finalizedCount,
     };
   });
 }
@@ -169,7 +164,7 @@ function createFooterButton(label, className, onClick) {
 }
 
 function createMechanicCard(item) {
-  const { meta, isDraft, totalQuestions, lockedCount } = item;
+  const { meta, stats, isDraft, totalQuestions, lockedCount } = item;
   const isAdmin = Boolean(state.adminUser);
 
   const card = document.createElement("article");
@@ -179,6 +174,9 @@ function createMechanicCard(item) {
   }
   if (meta.archived) {
     card.classList.add("mechanic-card-archived");
+  }
+  if (!isDraft && stats.conflictCount > 0) {
+    card.classList.add("has-conflict");
   }
   card.tabIndex = 0;
   card.setAttribute("role", "button");
@@ -269,18 +267,40 @@ function createMechanicCard(item) {
   const metaRow = document.createElement("div");
   metaRow.className = "mechanic-meta-row";
 
-  const statusBadge = document.createElement("span");
   if (isDraft) {
+    const statusBadge = document.createElement("span");
     statusBadge.className = "badge badge-warning";
     statusBadge.textContent = "Draft — Awaiting Questions";
+    metaRow.appendChild(statusBadge);
   } else {
-    const allLocked = totalQuestions > 0 && lockedCount >= totalQuestions;
-    statusBadge.className = allLocked
+    const votedBadge = document.createElement("span");
+    const allVotedAndClean =
+      totalQuestions > 0 &&
+      stats.votedCount === totalQuestions &&
+      stats.conflictCount === 0;
+    votedBadge.className = allVotedAndClean
       ? "badge badge-success"
       : "badge badge-neutral";
-    statusBadge.textContent = `${lockedCount}/${totalQuestions} Finalized`;
+    votedBadge.textContent = `${stats.votedCount}/${totalQuestions} Voted`;
+    metaRow.appendChild(votedBadge);
+
+    const finalizedBadge = document.createElement("span");
+    const allLocked = totalQuestions > 0 && lockedCount >= totalQuestions;
+    finalizedBadge.className = allLocked
+      ? "badge badge-success"
+      : "badge badge-neutral";
+    finalizedBadge.textContent = `${lockedCount}/${totalQuestions} Finalized`;
+    metaRow.appendChild(finalizedBadge);
+
+    if (stats.conflictCount > 0) {
+      const conflictBadge = document.createElement("span");
+      conflictBadge.className = "badge badge-danger";
+      conflictBadge.textContent = `⚠ ${stats.conflictCount} Conflict${
+        stats.conflictCount > 1 ? "s" : ""
+      }`;
+      metaRow.appendChild(conflictBadge);
+    }
   }
-  metaRow.appendChild(statusBadge);
 
   if (meta.archived) {
     const archivedBadge = document.createElement("span");

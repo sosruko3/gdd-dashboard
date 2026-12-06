@@ -12,18 +12,43 @@ export function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+const TURKISH_CHAR_MAP = {
+  ç: "c",
+  Ç: "c",
+  ğ: "g",
+  Ğ: "g",
+  ı: "i",
+  İ: "i",
+  ö: "o",
+  Ö: "o",
+  ş: "s",
+  Ş: "s",
+  ü: "u",
+  Ü: "u",
+};
+
 /**
  * Converts arbitrary text into a Firebase Realtime Database–safe key slug:
- * lowercase alphanumeric + hyphens only (no . # $ [ ] /).
+ * transliterates Turkish characters, lowercases, and keeps alphanumeric + hyphens only
+ * (no . # $ [ ] /).
  */
 export function slugifyId(text) {
   return String(text ?? "")
+    .replace(/[çÇğĞıİöÖşŞüÜ]/g, (ch) => TURKISH_CHAR_MAP[ch] || ch)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Converts a display team role (e.g. "UI/UX Designer", "Producer / QA")
+ * into a Firebase-safe key slug.
+ */
+export function roleToKey(role) {
+  return slugifyId(role);
 }
 
 export const SAMPLE_MECHANIC_JSON = {

@@ -219,6 +219,17 @@
   opacity: 0.72;
 }
 
+/* Conflict Card Highlight */
+.mechanic-card.has-conflict {
+  border-color: rgba(239, 68, 68, 0.55);
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.2), var(--shadow-sm);
+}
+
+.mechanic-card.has-conflict:hover {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.3), var(--shadow-md);
+}
+
 /* Empty & Loading States */
 .empty-state {
   text-align: center;

@@ -16,6 +16,10 @@ import {
 import { initRouter } from "./router.js";
 import { renderHeader } from "./ui/header.js";
 import { renderHomeView } from "./ui/home-view.js";
+import {
+  renderMechanicView,
+  unmountMechanicView,
+} from "./ui/mechanic-view.js";
 import { showToast } from "./ui/toast.js";
 
 let rolesSnapshotReceived = false;
@@ -33,109 +37,6 @@ function getHeaderSignature() {
   });
 }
 
-function renderMechanicPreviewView(container, mechanicId) {
-  const card = document.createElement("section");
-  card.className = "card";
-
-  const topActions = document.createElement("div");
-  topActions.style.marginBottom = "18px";
-
-  const backLink = document.createElement("a");
-  backLink.href = "#/";
-  backLink.className = "btn btn-ghost";
-  backLink.textContent = "← Back to Home";
-  topActions.appendChild(backLink);
-  card.appendChild(topActions);
-
-  if (state.firebaseReady && !state.mechanicsLoaded) {
-    const title = document.createElement("h1");
-    title.className = "card-title";
-    title.textContent = "Loading mechanic...";
-
-    const subtitle = document.createElement("p");
-    subtitle.className = "card-subtitle";
-    subtitle.textContent = "Fetching mechanic details from Firebase Realtime Database.";
-
-    card.append(title, subtitle);
-    container.appendChild(card);
-    return;
-  }
-
-  const record = state.mechanics?.[mechanicId];
-  if (!record || !record.metadata) {
-    const title = document.createElement("h1");
-    title.className = "card-title";
-    title.textContent = "Mechanic Not Found";
-
-    const subtitle = document.createElement("p");
-    subtitle.className = "card-subtitle";
-    subtitle.textContent =
-      "No mechanic matching this ID exists in the database.";
-
-    const idCode = document.createElement("code");
-    idCode.className = "mono route-pill";
-    idCode.textContent = mechanicId;
-
-    card.append(title, subtitle, idCode);
-    container.appendChild(card);
-    return;
-  }
-
-  const meta = record.metadata;
-  const questions = Array.isArray(meta.questions) ? meta.questions : [];
-  const tags = Array.isArray(meta.tags) ? meta.tags : [];
-
-  const header = document.createElement("div");
-  header.className = "mechanic-preview-header";
-
-  const iconEl = document.createElement("div");
-  iconEl.className = "mechanic-preview-icon";
-  iconEl.style.borderColor = meta.themeColor || "#3b82f6";
-  iconEl.textContent = meta.icon || "🧩";
-
-  const infoWrap = document.createElement("div");
-
-  const title = document.createElement("h1");
-  title.className = "card-title";
-  title.textContent = meta.title || mechanicId;
-
-  const idLabel = document.createElement("span");
-  idLabel.className = "muted mono";
-  idLabel.textContent = meta.id || mechanicId;
-
-  infoWrap.append(title, idLabel);
-  header.append(iconEl, infoWrap);
-  card.appendChild(header);
-
-  if (meta.description) {
-    const desc = document.createElement("p");
-    desc.className = "card-subtitle";
-    desc.textContent = meta.description;
-    card.appendChild(desc);
-  }
-
-  if (tags.length > 0) {
-    const tagsWrap = document.createElement("div");
-    tagsWrap.className = "mechanic-tags";
-    tagsWrap.style.marginBottom = "18px";
-    for (const tag of tags) {
-      const chip = document.createElement("span");
-      chip.className = "tag-chip";
-      chip.textContent = tag;
-      tagsWrap.appendChild(chip);
-    }
-    card.appendChild(tagsWrap);
-  }
-
-  const statusNote = document.createElement("div");
-  statusNote.className = "banner";
-  statusNote.style.marginBottom = "0";
-  statusNote.textContent = `${questions.length} question(s) loaded — Voting UI will be built in Phase 3.`;
-
-  card.appendChild(statusNote);
-  container.appendChild(card);
-}
-
 function renderActiveView() {
   const mainEl = document.getElementById("app-main");
   if (!mainEl) {
@@ -143,13 +44,19 @@ function renderActiveView() {
   }
 
   if (state.route?.view === "mechanic") {
-    const container = document.createElement("div");
-    container.className = "container";
-    container.setAttribute("data-view", "mechanic");
-    renderMechanicPreviewView(container, state.route.id ?? "");
-    mainEl.replaceChildren(container);
+    let mechContainer = mainEl.querySelector('.container[data-view="mechanic"]');
+    if (!mechContainer) {
+      mechContainer = document.createElement("div");
+      mechContainer.className = "container";
+      mechContainer.setAttribute("data-view", "mechanic");
+      mainEl.replaceChildren(mechContainer);
+    }
+    renderMechanicView(mechContainer, state.route.id ?? "");
     return;
   }
+
+  // Leaving mechanic route: unmount mechanic view tracking cleanly
+  unmountMechanicView();
 
   // Keep the Home container in place so typing in #home-search-input never loses focus
   let homeContainer = mainEl.querySelector('.container[data-view="home"]');
