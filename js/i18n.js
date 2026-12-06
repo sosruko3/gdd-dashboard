@@ -302,10 +302,10 @@ const translations = {
     // Auto-Finalize & End Round 1
     autoFinalizedRound1Toast: "S{num} otomatik kesinleşti ({count}/{count} uyumlu)!",
     autoFinalizedRound2Toast: "S{num} 2. Turda otomatik kesinleşti ({count}/{count} uyumlu)!",
-    autoAttrRound1: "Otomatik kesinleşti ({count}/{count} uyumlu)",
-    autoAttrRound2: "2. Turda otomatik kesinleşti ({count}/{count} uyumlu)",
-    autoAttrEndRound1: "1. Turu Bitir — {actor} ({count} uyumlu)",
-    manualLockedBy: "Kilitleyen: {actor}",
+    lockedByEndRound1: "1. Tur sonlandırıldı — {actor} ({count} uyumlu)",
+    lockedByAutoRound1: "Otomatik kesinleşti ({count}/{total} uyumlu)",
+    lockedByAutoRound2: "2. Turda otomatik kesinleşti ({count}/{total} uyumlu)",
+    lockedByManual: "Kesinleştiren: {actor}",
     endRound1NoVotesToast:
       "Henüz oylanmış 1. Tur sorusu yok — 1. Turu bitirmeden önce en az bir oy kullanın.",
     endRound1Title: "1. Turu Bitir",
@@ -673,10 +673,10 @@ const translations = {
     // Auto-Finalize & End Round 1
     autoFinalizedRound1Toast: "Q{num} auto-finalized ({count}/{count} aligned)!",
     autoFinalizedRound2Toast: "Q{num} auto-finalized in Round 2 ({count}/{count} aligned)!",
-    autoAttrRound1: "Auto-finalized ({count}/{count} aligned)",
-    autoAttrRound2: "Auto-finalized in Round 2 ({count}/{count} aligned)",
-    autoAttrEndRound1: "End Round 1 by {actor} ({count} aligned)",
-    manualLockedBy: "Locked by {actor}",
+    lockedByEndRound1: "End Round 1 by {actor} ({count} aligned)",
+    lockedByAutoRound1: "Auto-finalized ({count}/{total} aligned)",
+    lockedByAutoRound2: "Auto-finalized in Round 2 ({count}/{total} aligned)",
+    lockedByManual: "Finalized by {actor}",
     endRound1NoVotesToast:
       "No voted Round 1 questions yet — cast at least one vote before ending Round 1.",
     endRound1Title: "End Round 1",
@@ -769,27 +769,84 @@ export function t(key, params = {}) {
 }
 
 /**
- * Formats a decision's attribution text in the currently active language,
- * using structured autoReason fields when present or falling back to lockedBy.
+ * Formats a decision's attribution text in the currently active language.
+ * 1. Checks structured fields (autoReason, actor, alignedCount, mode).
+ * 2. Parses legacy English lockedBy strings already saved in Firebase.
+ * 3. Falls back safely to decision.lockedBy || "".
  */
 export function formatDecisionAttribution(decision) {
   if (!decision || typeof decision !== "object") {
     return "";
   }
-  if (decision.autoReason === "round1" && decision.alignedCount) {
-    return t("autoAttrRound1", { count: decision.alignedCount });
-  }
-  if (decision.autoReason === "round2" && decision.alignedCount) {
-    return t("autoAttrRound2", { count: decision.alignedCount });
-  }
+
+  // 1. Structured metadata fields
   if (decision.autoReason === "endRound1" && decision.alignedCount) {
-    return t("autoAttrEndRound1", {
+    return t("lockedByEndRound1", {
       actor: decision.actor || decision.lockedBy || "",
       count: decision.alignedCount,
     });
   }
-  if (decision.mode === "manual" && decision.lockedBy) {
-    return t("manualLockedBy", { actor: decision.lockedBy });
+  if (decision.autoReason === "round2" && decision.alignedCount) {
+    return t("lockedByAutoRound2", {
+      count: decision.alignedCount,
+      total: decision.alignedCount,
+    });
   }
-  return decision.lockedBy || "";
+  if (decision.autoReason === "round1" && decision.alignedCount) {
+    return t("lockedByAutoRound1", {
+      count: decision.alignedCount,
+      total: decision.alignedCount,
+    });
+  }
+
+  // 2. Parse legacy English lockedBy strings already stored in Firebase
+  const rawLockedBy =
+    typeof decision.lockedBy === "string" ? decision.lockedBy.trim() : "";
+
+  if (rawLockedBy) {
+    const endR1Match = rawLockedBy.match(
+      /^End Round 1 by (.+?) \((\d+) aligned\)$/i
+    );
+    if (endR1Match) {
+      return t("lockedByEndRound1", {
+        actor: endR1Match[1],
+        count: endR1Match[2],
+      });
+    }
+
+    const autoR2Match = rawLockedBy.match(
+      /^Auto-finalized in Round 2 \((\d+)\/(\d+) aligned\)$/i
+    );
+    if (autoR2Match) {
+      return t("lockedByAutoRound2", {
+        count: autoR2Match[1],
+        total: autoR2Match[2],
+      });
+    }
+
+    const autoR1Match = rawLockedBy.match(
+      /^Auto-finalized \((\d+)\/(\d+) aligned\)$/i
+    );
+    if (autoR1Match) {
+      return t("lockedByAutoRound1", {
+        count: autoR1Match[1],
+        total: autoR1Match[2],
+      });
+    }
+
+    const finalizedByMatch = rawLockedBy.match(/^Finalized by (.+)$/i);
+    if (finalizedByMatch) {
+      return t("lockedByManual", { actor: finalizedByMatch[1] });
+    }
+  }
+
+  if (decision.mode === "manual") {
+    const manualActor = decision.actor || rawLockedBy;
+    if (manualActor) {
+      return t("lockedByManual", { actor: manualActor });
+    }
+  }
+
+  // 3. Safe fallback
+  return rawLockedBy;
 }

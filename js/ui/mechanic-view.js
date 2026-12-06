@@ -966,6 +966,7 @@ function buildRound2StageBody(mechId, question, qIndex, cardEl) {
         text,
         note,
         mode: "manual",
+        actor,
         lockedBy: actor,
       });
       dirtyLockInputs.delete(question.id);
