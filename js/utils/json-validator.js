@@ -14,6 +14,53 @@ export function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+/**
+ * Escapes HTML FIRST (preventing XSS), then safely converts http(s) URLs
+ * into clickable anchor tags opening in a new tab, keeping trailing
+ * punctuation outside the link.
+ */
+export function linkifyEscapedText(rawText) {
+  const escaped = escapeHtml(rawText || "");
+  return escaped.replace(
+    /https?:\/\/(?:(?!&(?:quot|#39|lt|gt);)[^\s<>"'])+/g,
+    (match) => {
+      let url = match;
+      let trailing = "";
+
+      while (url.length > 0) {
+        const lastChar = url[url.length - 1];
+        if (
+          lastChar === "." ||
+          lastChar === "," ||
+          lastChar === "!" ||
+          lastChar === "?" ||
+          lastChar === ":"
+        ) {
+          trailing = lastChar + trailing;
+          url = url.slice(0, -1);
+        } else if (lastChar === ")") {
+          const openCount = (url.match(/\(/g) || []).length;
+          const closeCount = (url.match(/\)/g) || []).length;
+          if (closeCount > openCount) {
+            trailing = lastChar + trailing;
+            url = url.slice(0, -1);
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+
+      if (!url || /^https?:\/\/$/i.test(url)) {
+        return match;
+      }
+
+      return `<a class="inline-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>${trailing}`;
+    }
+  );
+}
+
 const TURKISH_CHAR_MAP = {
   ç: "c",
   Ç: "c",

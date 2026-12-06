@@ -1,4 +1,11 @@
-import { state, setState } from "../state.js";
+import {
+  state,
+  setState,
+  setViewMode,
+  setHideSettled,
+  setGroupByTag,
+  setSortBy,
+} from "../state.js";
 import { t, formatRelativeTime } from "../i18n.js";
 import { navigate } from "../router.js";
 import {
@@ -13,6 +20,7 @@ import {
   getMechanicStats,
   getUnvotedCountForRole,
   getMechanicLastActivity,
+  isMechanicSettled,
 } from "../utils/conflict-utils.js";
 import { showToast } from "./toast.js";
 import {
@@ -21,6 +29,8 @@ import {
   openUploadJsonModal,
   openManageRolesModal,
 } from "./admin-modals.js";
+
+const UNTAGGED_GROUP_KEY = "__UNTAGGED__";
 
 function getMechanicList() {
   const map =
@@ -53,6 +63,7 @@ function getMechanicList() {
         ? getUnvotedCountForRole(normalizedRecord, currentRoleKey)
         : 0;
     const lastActivity = getMechanicLastActivity(normalizedRecord);
+    const isSettled = isMechanicSettled(normalizedRecord, 7);
 
     return {
       meta,
@@ -60,6 +71,7 @@ function getMechanicList() {
       stats,
       unvotedCount,
       lastActivity,
+      isSettled,
       isDraft: questions.length === 0,
       totalQuestions: stats.totalQuestions,
       lockedCount: stats.finalizedCount,
@@ -216,7 +228,102 @@ function createFooterButton(label, className, onClick) {
   return btn;
 }
 
-function createMechanicCard(item) {
+function activateMechanicItem(item) {
+  const isAdmin = Boolean(state.adminUser);
+  if (item.isDraft) {
+    if (isAdmin) {
+      openUploadJsonModal(item.meta);
+    } else {
+      showToast(t("draftGuestToast"), "info");
+    }
+    return;
+  }
+  navigate(`#/mechanic/${encodeURIComponent(item.meta.id)}`);
+}
+
+function bindCardActivation(el, item) {
+  el.tabIndex = 0;
+  el.setAttribute("role", "button");
+  el.setAttribute(
+    "aria-label",
+    item.isDraft
+      ? t("draftCardAria", { title: item.meta.title })
+      : t("openCardAria", { title: item.meta.title })
+  );
+  el.addEventListener("click", () => activateMechanicItem(item));
+  el.addEventListener("keydown", (event) => {
+    if (event.target !== el) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      activateMechanicItem(item);
+    }
+  });
+}
+
+function confirmDeleteMechanic(meta, isDraft) {
+  openConfirmModal({
+    title: isDraft ? t("deleteDraftTitle") : t("deleteMechanicTitle"),
+    message: isDraft
+      ? t("deleteDraftMessage", { title: meta.title, id: meta.id })
+      : t("deleteMechanicMessage", { title: meta.title, id: meta.id }),
+    confirmLabel: t("deleteBtn"),
+    danger: true,
+    onConfirm: async () => {
+      await deleteMechanic(meta.id);
+      showToast(t("deletedMechanicToast", { title: meta.title }), "info");
+    },
+  });
+}
+
+function confirmResetVotes(meta, totalQuestions) {
+  openConfirmModal({
+    title: t("resetVotesTitle"),
+    message: t("resetVotesMessage", {
+      title: meta.title,
+      count: totalQuestions,
+    }),
+    confirmLabel: t("resetVotesConfirm"),
+    danger: true,
+    onConfirm: async () => {
+      await resetMechanicVotes(meta.id);
+      showToast(t("resetVotesToast", { title: meta.title }), "success");
+    },
+  });
+}
+
+function confirmClearQuestions(meta) {
+  openConfirmModal({
+    title: t("clearQsTitle"),
+    message: t("clearQsMessage", { title: meta.title }),
+    confirmLabel: t("clearQsConfirm"),
+    danger: true,
+    onConfirm: async () => {
+      await clearMechanicQuestions(meta.id);
+      showToast(t("clearedQsToast", { title: meta.title }), "info");
+    },
+  });
+}
+
+async function toggleArchiveMechanic(meta) {
+  const nextArchived = !meta.archived;
+  try {
+    await updateMechanicInfo(meta.id, { archived: nextArchived });
+    showToast(
+      nextArchived
+        ? t("archivedMechanicToast", { title: meta.title })
+        : t("restoredMechanicToast", { title: meta.title }),
+      "info"
+    );
+  } catch (error) {
+    showToast(error?.message || t("archiveErrorToast"), "error");
+  }
+}
+
+/* ===================================
+ * VIEW 1: CARDS (EXISTING RICH GRID)
+ * =================================== */
+
+function createMechanicCard(item, { showSettledBadge = false } = {}) {
   const { meta, stats, unvotedCount, lastActivity, isDraft, totalQuestions } =
     item;
   const isAdmin = Boolean(state.adminUser);
@@ -232,35 +339,7 @@ function createMechanicCard(item) {
   if (!isDraft && stats.conflictCount > 0) {
     card.classList.add("has-conflict");
   }
-  card.tabIndex = 0;
-  card.setAttribute("role", "button");
-  card.setAttribute(
-    "aria-label",
-    isDraft
-      ? t("draftCardAria", { title: meta.title })
-      : t("openCardAria", { title: meta.title })
-  );
-
-  const activateCard = () => {
-    if (isDraft) {
-      if (isAdmin) {
-        openUploadJsonModal(meta);
-      } else {
-        showToast(t("draftGuestToast"), "info");
-      }
-      return;
-    }
-    navigate(`#/mechanic/${encodeURIComponent(meta.id)}`);
-  };
-
-  card.addEventListener("click", activateCard);
-  card.addEventListener("keydown", (event) => {
-    if (event.target !== card) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      activateCard();
-    }
-  });
+  bindCardActivation(card, item);
 
   // Top accent bar
   const accent = document.createElement("div");
@@ -365,6 +444,13 @@ function createMechanicCard(item) {
     }
   }
 
+  if (showSettledBadge) {
+    const settledBadge = document.createElement("span");
+    settledBadge.className = "badge badge-settled";
+    settledBadge.textContent = t("settledBadge");
+    metaRow.appendChild(settledBadge);
+  }
+
   if (meta.archived) {
     const archivedBadge = document.createElement("span");
     archivedBadge.className = "badge badge-neutral";
@@ -404,19 +490,7 @@ function createMechanicCard(item) {
       );
       footer.appendChild(
         createFooterButton(t("cardDeleteBtn"), "btn-danger-ghost", () => {
-          openConfirmModal({
-            title: t("deleteDraftTitle"),
-            message: t("deleteDraftMessage", {
-              title: meta.title,
-              id: meta.id,
-            }),
-            confirmLabel: t("deleteBtn"),
-            danger: true,
-            onConfirm: async () => {
-              await deleteMechanic(meta.id);
-              showToast(t("deletedMechanicToast", { title: meta.title }), "info");
-            },
-          });
+          confirmDeleteMechanic(meta, true);
         })
       );
     } else {
@@ -427,70 +501,26 @@ function createMechanicCard(item) {
       );
       footer.appendChild(
         createFooterButton(t("cardResetVotesBtn"), "btn-ghost", () => {
-          openConfirmModal({
-            title: t("resetVotesTitle"),
-            message: t("resetVotesMessage", {
-              title: meta.title,
-              count: totalQuestions,
-            }),
-            confirmLabel: t("resetVotesConfirm"),
-            danger: true,
-            onConfirm: async () => {
-              await resetMechanicVotes(meta.id);
-              showToast(t("resetVotesToast", { title: meta.title }), "success");
-            },
-          });
+          confirmResetVotes(meta, totalQuestions);
         })
       );
       footer.appendChild(
         createFooterButton(t("cardClearQsBtn"), "btn-ghost", () => {
-          openConfirmModal({
-            title: t("clearQsTitle"),
-            message: t("clearQsMessage", { title: meta.title }),
-            confirmLabel: t("clearQsConfirm"),
-            danger: true,
-            onConfirm: async () => {
-              await clearMechanicQuestions(meta.id);
-              showToast(t("clearedQsToast", { title: meta.title }), "info");
-            },
-          });
+          confirmClearQuestions(meta);
         })
       );
       footer.appendChild(
         createFooterButton(
           meta.archived ? t("cardUnarchiveBtn") : t("cardArchiveBtn"),
           "btn-ghost",
-          async () => {
-            const nextArchived = !meta.archived;
-            try {
-              await updateMechanicInfo(meta.id, { archived: nextArchived });
-              showToast(
-                nextArchived
-                  ? t("archivedMechanicToast", { title: meta.title })
-                  : t("restoredMechanicToast", { title: meta.title }),
-                "info"
-              );
-            } catch (error) {
-              showToast(error?.message || t("archiveErrorToast"), "error");
-            }
+          () => {
+            toggleArchiveMechanic(meta);
           }
         )
       );
       footer.appendChild(
         createFooterButton(t("cardDeleteBtn"), "btn-danger-ghost", () => {
-          openConfirmModal({
-            title: t("deleteMechanicTitle"),
-            message: t("deleteMechanicMessage", {
-              title: meta.title,
-              id: meta.id,
-            }),
-            confirmLabel: t("deleteBtn"),
-            danger: true,
-            onConfirm: async () => {
-              await deleteMechanic(meta.id);
-              showToast(t("deletedMechanicToast", { title: meta.title }), "info");
-            },
-          });
+          confirmDeleteMechanic(meta, false);
         })
       );
     }
@@ -500,6 +530,432 @@ function createMechanicCard(item) {
 
   return card;
 }
+
+/* ===================================
+ * VIEW 2: LIST (FILE-EXPLORER DETAILS)
+ * =================================== */
+
+function createMechanicListRow(item, { showSettledBadge = false } = {}) {
+  const { meta, stats, unvotedCount, lastActivity, isDraft, totalQuestions } =
+    item;
+  const isAdmin = Boolean(state.adminUser);
+
+  const row = document.createElement("article");
+  row.className = "mechanic-list-row";
+  if (isDraft) {
+    row.classList.add("mechanic-list-row-draft");
+  } else {
+    row.style.borderLeftColor = meta.themeColor;
+  }
+  if (meta.archived) {
+    row.classList.add("mechanic-list-row-archived");
+  }
+  if (!isDraft && stats.conflictCount > 0) {
+    row.classList.add("has-conflict");
+  }
+  bindCardActivation(row, item);
+
+  // Small Icon
+  const iconEl = document.createElement("span");
+  iconEl.className = "list-icon";
+  iconEl.textContent = meta.icon;
+
+  // Title + Tags
+  const mainWrap = document.createElement("div");
+  mainWrap.className = "list-main";
+
+  const titleEl = document.createElement("span");
+  titleEl.className = "list-title";
+  titleEl.textContent = meta.title;
+  titleEl.title = meta.title;
+  mainWrap.appendChild(titleEl);
+
+  if (meta.tags.length > 0) {
+    const tagsWrap = document.createElement("div");
+    tagsWrap.className = "list-tags";
+    for (const tag of meta.tags) {
+      const chip = document.createElement("span");
+      chip.className = "tag-chip";
+      chip.textContent = tag;
+      tagsWrap.appendChild(chip);
+    }
+    mainWrap.appendChild(tagsWrap);
+  }
+
+  // Status Column
+  const statusWrap = document.createElement("div");
+  statusWrap.className = "list-status";
+
+  if (isDraft) {
+    const draftPill = document.createElement("span");
+    draftPill.className = "badge badge-warning badge-compact";
+    draftPill.textContent = t("listDraftPill");
+    statusWrap.appendChild(draftPill);
+  } else if (totalQuestions > 0 && stats.finalizedCount === totalQuestions) {
+    const donePill = document.createElement("span");
+    donePill.className = "badge badge-success badge-compact";
+    donePill.textContent = `✅ ${totalQuestions}/${totalQuestions}`;
+    statusWrap.appendChild(donePill);
+  } else {
+    const progressPill = document.createElement("span");
+    progressPill.className = "badge badge-neutral badge-compact";
+    progressPill.textContent = `${stats.finalizedCount}/${totalQuestions}`;
+    statusWrap.appendChild(progressPill);
+
+    if (stats.round2Count > 0) {
+      const r2Pill = document.createElement("span");
+      r2Pill.className = "badge badge-round2 badge-compact";
+      r2Pill.textContent = `⚡ ${stats.round2Count}`;
+      r2Pill.title = t("round2CountBadge", { count: stats.round2Count });
+      statusWrap.appendChild(r2Pill);
+    }
+
+    if (stats.conflictCount > 0) {
+      const conflictPill = document.createElement("span");
+      conflictPill.className = "badge badge-danger badge-compact";
+      conflictPill.textContent = `⚠ ${stats.conflictCount}`;
+      conflictPill.title = t("conflictCountBadge", { count: stats.conflictCount });
+      statusWrap.appendChild(conflictPill);
+    }
+
+    if (unvotedCount > 0) {
+      const unvotedPill = document.createElement("span");
+      unvotedPill.className = "badge badge-unvoted badge-compact";
+      unvotedPill.textContent = `📝 ${unvotedCount}`;
+      unvotedPill.title = t("unvotedHomePill", { count: unvotedCount });
+      statusWrap.appendChild(unvotedPill);
+    }
+  }
+
+  if (showSettledBadge) {
+    const settledPill = document.createElement("span");
+    settledPill.className = "badge badge-settled badge-compact";
+    settledPill.textContent = t("settledBadge");
+    statusWrap.appendChild(settledPill);
+  }
+
+  if (meta.archived) {
+    const archivedPill = document.createElement("span");
+    archivedPill.className = "badge badge-neutral badge-compact";
+    archivedPill.textContent = t("archivedBadge");
+    statusWrap.appendChild(archivedPill);
+  }
+
+  row.append(iconEl, mainWrap, statusWrap);
+
+  // Last Activity
+  const activityTime = lastActivity > 0 ? formatRelativeTime(lastActivity) : "";
+  if (activityTime) {
+    const activityEl = document.createElement("span");
+    activityEl.className = "list-activity";
+    activityEl.textContent = activityTime;
+    activityEl.title = t("lastActivityLabel", { time: activityTime });
+    row.appendChild(activityEl);
+  }
+
+  // Compact Admin Actions
+  if (isAdmin) {
+    const actionsWrap = document.createElement("div");
+    actionsWrap.className = "list-actions";
+
+    if (isDraft) {
+      actionsWrap.appendChild(
+        createFooterButton(t("cardUploadJsonBtn"), "btn-primary", () => {
+          openUploadJsonModal(meta);
+        })
+      );
+      actionsWrap.appendChild(
+        createFooterButton(t("cardEditBtn"), "btn-ghost", () => {
+          openMechanicFormModal(meta);
+        })
+      );
+      actionsWrap.appendChild(
+        createFooterButton(t("cardDeleteBtn"), "btn-danger-ghost", () => {
+          confirmDeleteMechanic(meta, true);
+        })
+      );
+    } else {
+      actionsWrap.appendChild(
+        createFooterButton(t("cardEditBtn"), "btn-ghost", () => {
+          openMechanicFormModal(meta);
+        })
+      );
+      actionsWrap.appendChild(
+        createFooterButton(
+          meta.archived ? t("cardUnarchiveBtn") : t("cardArchiveBtn"),
+          "btn-ghost",
+          () => {
+            toggleArchiveMechanic(meta);
+          }
+        )
+      );
+      actionsWrap.appendChild(
+        createFooterButton(t("cardDeleteBtn"), "btn-danger-ghost", () => {
+          confirmDeleteMechanic(meta, false);
+        })
+      );
+    }
+
+    row.appendChild(actionsWrap);
+  }
+
+  return row;
+}
+
+/* ===================================
+ * VIEW 3: COMPACT (ULTRA-DENSE TILES)
+ * =================================== */
+
+function buildCompactTooltip(item, showSettledBadge) {
+  const { meta, stats, unvotedCount, lastActivity, isDraft, totalQuestions } =
+    item;
+  const lines = [meta.title];
+
+  if (isDraft) {
+    lines.push(t("compactDraftTooltip"));
+  } else if (totalQuestions > 0 && stats.finalizedCount === totalQuestions) {
+    lines.push(
+      t("allFinalizedBadge", { done: totalQuestions, total: totalQuestions })
+    );
+  } else {
+    const statusParts = [
+      t("finalizedProgressBadge", {
+        done: stats.finalizedCount,
+        total: totalQuestions,
+      }),
+    ];
+    if (stats.round2Count > 0) {
+      statusParts.push(t("round2CountBadge", { count: stats.round2Count }));
+    }
+    if (stats.conflictCount > 0) {
+      statusParts.push(t("conflictCountBadge", { count: stats.conflictCount }));
+    }
+    if (unvotedCount > 0) {
+      statusParts.push(t("unvotedHomePill", { count: unvotedCount }));
+    }
+    lines.push(statusParts.join(" · "));
+  }
+
+  if (showSettledBadge) {
+    lines.push(t("settledBadge"));
+  }
+  if (meta.archived) {
+    lines.push(t("archivedBadge"));
+  }
+  if (lastActivity > 0) {
+    const rel = formatRelativeTime(lastActivity);
+    if (rel) {
+      lines.push(t("lastActivityLabel", { time: rel }));
+    }
+  }
+
+  return lines.join("\n");
+}
+
+function createMechanicCompactTile(item, { showSettledBadge = false } = {}) {
+  const { meta, stats, isDraft, totalQuestions } = item;
+
+  const tile = document.createElement("article");
+  tile.className = "mechanic-compact-tile";
+  if (isDraft) {
+    tile.classList.add("mechanic-compact-tile-draft");
+  } else {
+    tile.style.borderLeftColor = meta.themeColor;
+  }
+  if (meta.archived) {
+    tile.classList.add("mechanic-compact-tile-archived");
+  }
+  if (!isDraft && stats.conflictCount > 0) {
+    tile.classList.add("has-conflict");
+  }
+  tile.title = buildCompactTooltip(item, showSettledBadge);
+  bindCardActivation(tile, item);
+
+  const iconEl = document.createElement("span");
+  iconEl.className = "compact-icon";
+  iconEl.textContent = meta.icon;
+
+  const titleEl = document.createElement("span");
+  titleEl.className = "compact-title";
+  titleEl.textContent = meta.title;
+
+  const statusEl = document.createElement("span");
+  statusEl.className = "compact-status";
+
+  if (showSettledBadge) {
+    const settledChip = document.createElement("span");
+    settledChip.className = "compact-settled-chip";
+    settledChip.textContent = t("settledBadge");
+    statusEl.appendChild(settledChip);
+  }
+
+  if (isDraft) {
+    const dot = document.createElement("span");
+    dot.className = "compact-draft-dot";
+    dot.textContent = "◦";
+    statusEl.appendChild(dot);
+  } else if (totalQuestions > 0 && stats.finalizedCount === totalQuestions) {
+    const tick = document.createElement("span");
+    tick.className = "compact-done-tick";
+    tick.textContent = "✅";
+    statusEl.appendChild(tick);
+  } else if (stats.conflictCount > 0) {
+    const conflict = document.createElement("span");
+    conflict.className = "compact-conflict-pill";
+    conflict.textContent = `⚠ ${stats.conflictCount}`;
+    statusEl.appendChild(conflict);
+  } else {
+    const progress = document.createElement("span");
+    progress.className = "compact-progress-pill";
+    progress.textContent = `${stats.finalizedCount}/${totalQuestions}`;
+    statusEl.appendChild(progress);
+  }
+
+  tile.append(iconEl, titleEl, statusEl);
+  return tile;
+}
+
+/* ===================================
+ * SORTING & COLLECTION RENDERING
+ * =================================== */
+
+function sortMechanics(items) {
+  const locale = state.lang === "en" ? "en" : "tr";
+  const sortKey = state.sortBy || "newest";
+
+  items.sort((a, b) => {
+    // Always keep non-archived before archived
+    const archDiff = (a.meta.archived ? 1 : 0) - (b.meta.archived ? 1 : 0);
+    if (archDiff !== 0) return archDiff;
+
+    if (sortKey === "activity") {
+      const actDiff = (b.lastActivity || 0) - (a.lastActivity || 0);
+      if (actDiff !== 0) return actDiff;
+      return (b.meta.createdAt || 0) - (a.meta.createdAt || 0);
+    }
+
+    if (sortKey === "alpha") {
+      return a.meta.title.localeCompare(b.meta.title, locale, {
+        sensitivity: "base",
+      });
+    }
+
+    if (sortKey === "conflicts") {
+      const conflictDiff =
+        (b.stats.conflictCount || 0) - (a.stats.conflictCount || 0);
+      if (conflictDiff !== 0) return conflictDiff;
+
+      const r2Diff = (b.stats.round2Count || 0) - (a.stats.round2Count || 0);
+      if (r2Diff !== 0) return r2Diff;
+
+      const unvotedDiff = (b.unvotedCount || 0) - (a.unvotedCount || 0);
+      if (unvotedDiff !== 0) return unvotedDiff;
+
+      const actDiff = (b.lastActivity || 0) - (a.lastActivity || 0);
+      if (actDiff !== 0) return actDiff;
+
+      const draftDiff = (a.isDraft ? 1 : 0) - (b.isDraft ? 1 : 0);
+      if (draftDiff !== 0) return draftDiff;
+
+      return (b.meta.createdAt || 0) - (a.meta.createdAt || 0);
+    }
+
+    // Default "newest": Active before Draft, then createdAt desc
+    const draftDiff = (a.isDraft ? 1 : 0) - (b.isDraft ? 1 : 0);
+    if (draftDiff !== 0) return draftDiff;
+    return (b.meta.createdAt || 0) - (a.meta.createdAt || 0);
+  });
+}
+
+function renderItemCollection(items, isSearchActive) {
+  const mode = state.viewMode || "cards";
+  const container = document.createElement("div");
+
+  if (mode === "list") {
+    container.className = "mechanic-list";
+    for (const item of items) {
+      const showSettledBadge = Boolean(
+        state.hideSettled && isSearchActive && item.isSettled
+      );
+      container.appendChild(createMechanicListRow(item, { showSettledBadge }));
+    }
+    return container;
+  }
+
+  if (mode === "compact") {
+    container.className = "mechanic-compact-grid";
+    for (const item of items) {
+      const showSettledBadge = Boolean(
+        state.hideSettled && isSearchActive && item.isSettled
+      );
+      container.appendChild(
+        createMechanicCompactTile(item, { showSettledBadge })
+      );
+    }
+    return container;
+  }
+
+  container.className = "mechanic-grid";
+  for (const item of items) {
+    const showSettledBadge = Boolean(
+      state.hideSettled && isSearchActive && item.isSettled
+    );
+    container.appendChild(createMechanicCard(item, { showSettledBadge }));
+  }
+  return container;
+}
+
+function renderGroupedByTag(items, isSearchActive) {
+  const locale = state.lang === "en" ? "en" : "tr";
+  const groupMap = new Map();
+
+  for (const item of items) {
+    const primaryTag = item.meta.tags.length > 0 ? item.meta.tags[0] : "";
+    const key = primaryTag ? primaryTag.toLowerCase() : UNTAGGED_GROUP_KEY;
+    if (!groupMap.has(key)) {
+      groupMap.set(key, {
+        key,
+        label: primaryTag || t("untaggedGroup"),
+        items: [],
+      });
+    }
+    groupMap.get(key).items.push(item);
+  }
+
+  const groups = [...groupMap.values()].sort((a, b) => {
+    if (a.key === UNTAGGED_GROUP_KEY) return 1;
+    if (b.key === UNTAGGED_GROUP_KEY) return -1;
+    return a.label.localeCompare(b.label, locale, { sensitivity: "base" });
+  });
+
+  const groupsStack = document.createElement("div");
+  groupsStack.className = "tag-groups-stack";
+
+  for (const group of groups) {
+    const section = document.createElement("section");
+    section.className = "tag-group-section";
+
+    const header = document.createElement("h3");
+    header.className = "tag-group-header";
+
+    const titleSpan = document.createElement("span");
+    titleSpan.textContent = group.label;
+
+    const countSpan = document.createElement("span");
+    countSpan.className = "group-count";
+    countSpan.textContent = `(${group.items.length})`;
+
+    header.append(titleSpan, countSpan);
+    section.append(header, renderItemCollection(group.items, isSearchActive));
+    groupsStack.appendChild(section);
+  }
+
+  return groupsStack;
+}
+
+/* ===================================
+ * PERSISTENT HOME SHELL & TOOLBAR
+ * =================================== */
 
 function createHomeShell() {
   const stack = document.createElement("div");
@@ -517,12 +973,9 @@ function createHomeShell() {
   filterBar.id = "home-filters";
   filterBar.className = "filter-bar";
 
-  const filterPills = document.createElement("div");
-  filterPills.id = "home-filter-pills";
-  filterPills.className = "filter-pills";
-
-  const filterControls = document.createElement("div");
-  filterControls.className = "filter-controls";
+  // Row 1: Search + View Mode Switcher + Sort Selector
+  const rowPrimary = document.createElement("div");
+  rowPrimary.className = "toolbar-row-primary";
 
   const searchInput = document.createElement("input");
   searchInput.id = "home-search-input";
@@ -535,11 +988,123 @@ function createHomeShell() {
     setState({ searchQuery: event.target.value });
   });
 
+  const viewControls = document.createElement("div");
+  viewControls.className = "toolbar-view-controls";
+
+  // Segmented View Switcher
+  const viewSwitcher = document.createElement("div");
+  viewSwitcher.id = "home-view-switcher";
+  viewSwitcher.className = "view-switcher";
+  viewSwitcher.setAttribute("role", "group");
+  viewSwitcher.setAttribute("aria-label", t("viewModeGroupAria"));
+
+  const viewModeDefs = [
+    { mode: "cards", icon: "⊞", label: t("viewModeCards") },
+    { mode: "list", icon: "☰", label: t("viewModeList") },
+    { mode: "compact", icon: "▪", label: t("viewModeCompact") },
+  ];
+
+  for (const def of viewModeDefs) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "view-switcher-btn";
+    btn.setAttribute("data-view-mode", def.mode);
+    btn.setAttribute("aria-pressed", String(state.viewMode === def.mode));
+    btn.textContent = `${def.icon} ${def.label}`;
+    btn.addEventListener("click", () => {
+      setViewMode(def.mode);
+    });
+    viewSwitcher.appendChild(btn);
+  }
+
+  // Sort Selector
+  const sortControl = document.createElement("div");
+  sortControl.className = "sort-control";
+
+  const sortLabel = document.createElement("label");
+  sortLabel.className = "sort-label";
+  sortLabel.setAttribute("for", "home-sort-select");
+  sortLabel.textContent = t("sortLabel");
+
+  const sortSelect = document.createElement("select");
+  sortSelect.id = "home-sort-select";
+  sortSelect.className = "select-input sort-select";
+  sortSelect.setAttribute("aria-label", t("sortAria"));
+
+  const sortOptions = [
+    { value: "newest", label: t("sortNewest") },
+    { value: "activity", label: t("sortActivity") },
+    { value: "alpha", label: t("sortAlpha") },
+    { value: "conflicts", label: t("sortConflicts") },
+  ];
+  for (const opt of sortOptions) {
+    const optEl = document.createElement("option");
+    optEl.value = opt.value;
+    optEl.textContent = opt.label;
+    sortSelect.appendChild(optEl);
+  }
+  sortSelect.value = state.sortBy || "newest";
+  sortSelect.addEventListener("change", (event) => {
+    setSortBy(event.target.value);
+  });
+
+  sortControl.append(sortLabel, sortSelect);
+  viewControls.append(viewSwitcher, sortControl);
+  rowPrimary.append(searchInput, viewControls);
+
+  // Row 2: Tag Filter Pills + Compact Checkboxes + Show Archived
+  const rowSecondary = document.createElement("div");
+  rowSecondary.className = "toolbar-row-secondary";
+
+  const filterPills = document.createElement("div");
+  filterPills.id = "home-filter-pills";
+  filterPills.className = "filter-pills";
+
+  const togglesWrap = document.createElement("div");
+  togglesWrap.className = "toolbar-toggles";
+
+  // Group by Tag checkbox
+  const groupTagLabel = document.createElement("label");
+  groupTagLabel.id = "home-group-tag-label";
+  groupTagLabel.className = "toolbar-checkbox";
+
+  const groupTagInput = document.createElement("input");
+  groupTagInput.id = "home-group-tag-checkbox";
+  groupTagInput.type = "checkbox";
+  groupTagInput.checked = Boolean(state.groupByTag);
+  groupTagInput.addEventListener("change", (event) => {
+    setGroupByTag(event.target.checked);
+  });
+
+  const groupTagText = document.createElement("span");
+  groupTagText.textContent = t("groupByTagLabel");
+  groupTagLabel.append(groupTagInput, groupTagText);
+
+  // Hide Settled (≥7d) checkbox
+  const hideSettledLabel = document.createElement("label");
+  hideSettledLabel.id = "home-hide-settled-label";
+  hideSettledLabel.className = "toolbar-checkbox";
+
+  const hideSettledInput = document.createElement("input");
+  hideSettledInput.id = "home-hide-settled-checkbox";
+  hideSettledInput.type = "checkbox";
+  hideSettledInput.checked = Boolean(state.hideSettled);
+  hideSettledInput.addEventListener("change", (event) => {
+    setHideSettled(event.target.checked);
+  });
+
+  const hideSettledText = document.createElement("span");
+  hideSettledText.id = "home-hide-settled-text";
+  hideSettledText.textContent = t("hideSettledLabel");
+  hideSettledLabel.append(hideSettledInput, hideSettledText);
+
   const archivedToggleWrap = document.createElement("div");
   archivedToggleWrap.id = "home-archived-toggle-wrap";
 
-  filterControls.append(searchInput, archivedToggleWrap);
-  filterBar.append(filterPills, filterControls);
+  togglesWrap.append(groupTagLabel, hideSettledLabel, archivedToggleWrap);
+  rowSecondary.append(filterPills, togglesWrap);
+
+  filterBar.append(rowPrimary, rowSecondary);
 
   const gridHost = document.createElement("div");
   gridHost.id = "home-grid";
@@ -564,12 +1129,32 @@ export function renderHomeView(container) {
   const adminBarHost = shell.querySelector("#home-admin-bar");
   const filterPillsHost = shell.querySelector("#home-filter-pills");
   const searchInput = shell.querySelector("#home-search-input");
+  const viewSwitcher = shell.querySelector("#home-view-switcher");
+  const sortSelect = shell.querySelector("#home-sort-select");
+  const groupTagLabel = shell.querySelector("#home-group-tag-label");
+  const groupTagCheckbox = shell.querySelector("#home-group-tag-checkbox");
+  const hideSettledCheckbox = shell.querySelector("#home-hide-settled-checkbox");
+  const hideSettledText = shell.querySelector("#home-hide-settled-text");
   const archivedToggleWrap = shell.querySelector("#home-archived-toggle-wrap");
   const gridHost = shell.querySelector("#home-grid");
 
   // Keep search input value synced only when externally reset (never clobbering active typing)
   if (searchInput && searchInput.value !== state.searchQuery) {
     searchInput.value = state.searchQuery || "";
+  }
+
+  // Sync View Switcher active states
+  if (viewSwitcher) {
+    for (const btn of viewSwitcher.querySelectorAll("[data-view-mode]")) {
+      const isActive = btn.getAttribute("data-view-mode") === state.viewMode;
+      btn.classList.toggle("is-active", isActive);
+      btn.setAttribute("aria-pressed", String(isActive));
+    }
+  }
+
+  // Sync Sort Selector
+  if (sortSelect && sortSelect.value !== state.sortBy) {
+    sortSelect.value = state.sortBy || "newest";
   }
 
   renderBanner(bannerHost);
@@ -593,7 +1178,9 @@ export function renderHomeView(container) {
     }
   }
   const sortedTags = [...tagMap.values()].sort((a, b) =>
-    a.localeCompare(b, undefined, { sensitivity: "base" })
+    a.localeCompare(b, state.lang === "en" ? "en" : "tr", {
+      sensitivity: "base",
+    })
   );
 
   const activeTagValid =
@@ -627,6 +1214,38 @@ export function renderHomeView(container) {
       setState({ activeTag: tag });
     });
     filterPillsHost.appendChild(pill);
+  }
+
+  // Filter by Tag first so settled counts reflect current tag scope
+  const tagFiltered = visibilityFiltered.filter((item) => {
+    if (effectiveTag === "ALL") return true;
+    return item.meta.tags.some(
+      (tag) => tag.toLowerCase() === effectiveTag.toLowerCase()
+    );
+  });
+
+  const settledCountInScope = tagFiltered.filter((item) => item.isSettled).length;
+
+  // Sync Group by Tag toggle (disabled/subtle when specific tag is selected)
+  const canGroupByTag = effectiveTag === "ALL";
+  if (groupTagCheckbox) {
+    groupTagCheckbox.checked = Boolean(state.groupByTag);
+    groupTagCheckbox.disabled = !canGroupByTag;
+  }
+  if (groupTagLabel) {
+    groupTagLabel.classList.toggle("is-disabled", !canGroupByTag);
+    groupTagLabel.title = canGroupByTag ? "" : t("groupByTagDisabledTitle");
+  }
+
+  // Sync Hide Settled (≥7d) toggle + live count
+  if (hideSettledCheckbox) {
+    hideSettledCheckbox.checked = Boolean(state.hideSettled);
+  }
+  if (hideSettledText) {
+    hideSettledText.textContent =
+      settledCountInScope > 0
+        ? t("hideSettledWithCount", { count: settledCountInScope })
+        : t("hideSettledLabel");
   }
 
   // Render Show/Hide Archived toggle if archivedCount > 0
@@ -664,15 +1283,15 @@ export function renderHomeView(container) {
   }
 
   const query = (state.searchQuery || "").trim().toLowerCase();
-  const filtered = visibilityFiltered.filter((item) => {
-    if (effectiveTag !== "ALL") {
-      const hasTag = item.meta.tags.some(
-        (tag) => tag.toLowerCase() === effectiveTag.toLowerCase()
-      );
-      if (!hasTag) return false;
+  const isSearchActive = query.length > 0;
+
+  // Smart Search Override: when searching, include settled mechanics even if hideSettled is ON
+  const filtered = tagFiltered.filter((item) => {
+    if (state.hideSettled && !isSearchActive && item.isSettled) {
+      return false;
     }
 
-    if (query) {
+    if (isSearchActive) {
       const haystack = [
         item.meta.title,
         item.meta.description,
@@ -687,15 +1306,7 @@ export function renderHomeView(container) {
     return true;
   });
 
-  const getGroupRank = (item) => {
-    if (item.meta.archived) return 2;
-    return item.isDraft ? 1 : 0;
-  };
-  filtered.sort((a, b) => {
-    const rankDiff = getGroupRank(a) - getGroupRank(b);
-    if (rankDiff !== 0) return rankDiff;
-    return (b.meta.createdAt || 0) - (a.meta.createdAt || 0);
-  });
+  sortMechanics(filtered);
 
   if (filtered.length === 0) {
     const empty = document.createElement("div");
@@ -711,9 +1322,12 @@ export function renderHomeView(container) {
     const desc = document.createElement("p");
     desc.className = "empty-state-desc";
 
+    const hiddenBySettled =
+      state.hideSettled && !isSearchActive && settledCountInScope > 0;
     const hasActiveFilters =
       effectiveTag !== "ALL" ||
-      query.length > 0 ||
+      isSearchActive ||
+      hiddenBySettled ||
       (!state.showArchived &&
         archivedCount > 0 &&
         allItems.length === archivedCount);
@@ -736,6 +1350,9 @@ export function renderHomeView(container) {
       clearBtn.className = "btn btn-ghost";
       clearBtn.textContent = t("clearFiltersBtn");
       clearBtn.addEventListener("click", () => {
+        if (hiddenBySettled) {
+          setHideSettled(false);
+        }
         setState({
           activeTag: "ALL",
           searchQuery: "",
@@ -754,10 +1371,9 @@ export function renderHomeView(container) {
     return;
   }
 
-  const grid = document.createElement("div");
-  grid.className = "mechanic-grid";
-  for (const item of filtered) {
-    grid.appendChild(createMechanicCard(item));
+  if (state.groupByTag && effectiveTag === "ALL") {
+    gridHost.appendChild(renderGroupedByTag(filtered, isSearchActive));
+  } else {
+    gridHost.appendChild(renderItemCollection(filtered, isSearchActive));
   }
-  gridHost.appendChild(grid);
 }

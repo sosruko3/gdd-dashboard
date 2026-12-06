@@ -627,3 +627,20 @@ export function getMechanicLastActivity(mech) {
 
   return latest;
 }
+
+/**
+ * Returns true if a mechanic is 100% finalized (with at least 1 question)
+ * AND has had no activity for at least `days` days (default 7).
+ */
+export function isMechanicSettled(mech, days = 7) {
+  if (!mech || typeof mech !== "object") {
+    return false;
+  }
+  const stats = getMechanicStats(mech);
+  if (stats.totalQuestions <= 0 || stats.finalizedCount !== stats.totalQuestions) {
+    return false;
+  }
+  const lastAct = getMechanicLastActivity(mech);
+  const thresholdMs = days * 24 * 60 * 60 * 1000;
+  return lastAct > 0 && Date.now() - lastAct >= thresholdMs;
+}

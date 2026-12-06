@@ -1146,3 +1146,22 @@
     flex: 1 1 100%;
   }
 }
+
+/* Phase 8: Safe Auto-Linked URLs & Discord Update Button */
+.inline-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  transition: color 0.15s ease;
+}
+
+.inline-link:hover {
+  color: var(--accent-hover);
+}
+
+.btn-discord:hover:not(:disabled) {
+  border-color: rgba(99, 102, 241, 0.55);
+  background-color: rgba(99, 102, 241, 0.12);
+}

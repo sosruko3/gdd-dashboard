@@ -1,6 +1,6 @@
 import { state } from "../state.js";
 import { t, formatDecisionAttribution } from "../i18n.js";
-import { roleToKey } from "../utils/json-validator.js";
+import { roleToKey, linkifyEscapedText } from "../utils/json-validator.js";
 import {
   getOptionLetter,
   getRound1Consensus,
@@ -46,6 +46,78 @@ const expandedManualLock = new Set();
 const dirtyCustomInputs = new Set();
 const dirtyFinalInputs = new Set();
 const dirtyLockInputs = new Set();
+
+function buildDiscordUpdateText(mech) {
+  const meta = mech?.metadata || {};
+  const stats = getMechanicStats(mech);
+  const icon = meta.icon || "🧩";
+  const title = meta.title || meta.id || t("pdfUntitledMechanic");
+  const qPrefix = t("qPrefix");
+
+  const parts = [];
+  const allFinalized =
+    stats.totalQuestions > 0 && stats.finalizedCount === stats.totalQuestions;
+
+  if (allFinalized) {
+    parts.push(
+      t("discordStatusAllFinalized", {
+        done: stats.finalizedCount,
+        total: stats.totalQuestions,
+      })
+    );
+  } else {
+    parts.push(
+      t("discordStatusProgress", {
+        done: stats.finalizedCount,
+        total: stats.totalQuestions,
+      })
+    );
+  }
+
+  if (stats.conflictCount > 0) {
+    const qLabels = stats.conflictedQuestions
+      .map((cq) => `${qPrefix}${cq.index + 1}`)
+      .join(", ");
+    parts.push(
+      t("discordConflictsPart", {
+        count: stats.conflictCount,
+        questions: qLabels,
+      })
+    );
+  }
+
+  if (stats.round2Count > 0) {
+    parts.push(t("discordRound2Part", { count: stats.round2Count }));
+  }
+
+  const directUrl = window.location.href;
+  return `${icon} **${title}** — ${parts.join(" | ")}\n👉 ${directUrl}`;
+}
+
+async function handleCopyDiscordUpdate(mech) {
+  const text = buildDiscordUpdateText(mech);
+  try {
+    if (
+      navigator.clipboard &&
+      typeof navigator.clipboard.writeText === "function"
+    ) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const temp = document.createElement("textarea");
+      temp.value = text;
+      temp.setAttribute("readonly", "");
+      temp.style.position = "fixed";
+      temp.style.opacity = "0";
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      temp.remove();
+    }
+    showToast(t("discordCopiedToast"), "success");
+  } catch {
+    showToast(t("copyClipboardErrorToast"), "error");
+  }
+}
 
 function getCurrentActorLabel() {
   if (state.selectedRole) {
@@ -1095,7 +1167,7 @@ function buildQuestionCard(mechId, question, index) {
   if (question.description) {
     const qDesc = document.createElement("p");
     qDesc.className = "question-desc";
-    qDesc.textContent = question.description;
+    qDesc.innerHTML = linkifyEscapedText(question.description);
     card.appendChild(qDesc);
   }
 
@@ -1911,7 +1983,17 @@ function patchMechanicView(container, mech) {
       exportMechanicToPdf(latestMech);
     });
 
-    actionGroup.append(tddBtn, pdfBtn);
+    const discordBtn = document.createElement("button");
+    discordBtn.type = "button";
+    discordBtn.className = "btn btn-ghost btn-discord";
+    discordBtn.textContent = t("copyDiscordBtn");
+    discordBtn.setAttribute("data-copy-discord", "true");
+    discordBtn.addEventListener("click", () => {
+      const latestMech = state.mechanics?.[meta.id] || mech;
+      handleCopyDiscordUpdate(latestMech);
+    });
+
+    actionGroup.append(tddBtn, pdfBtn, discordBtn);
 
     if (state.adminUser) {
       const editQsBtn = document.createElement("button");
@@ -2327,7 +2409,7 @@ function patchMechanicView(container, mech) {
 
           const bodyP = document.createElement("p");
           bodyP.className = "comment-text";
-          bodyP.textContent = comment.text;
+          bodyP.innerHTML = linkifyEscapedText(comment.text);
 
           item.append(itemHead, bodyP);
           commentsList.appendChild(item);

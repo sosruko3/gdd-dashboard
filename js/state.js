@@ -2,6 +2,13 @@ const STORAGE_KEY_ROLE = "gdd_selected_role";
 const STORAGE_KEY_THEME = "gdd_theme";
 const STORAGE_KEY_LANG = "gdd_lang";
 const STORAGE_KEY_CLIENT_ID = "gdd_client_id";
+const STORAGE_KEY_VIEW_MODE = "gdd_view_mode";
+const STORAGE_KEY_HIDE_SETTLED = "gdd_hide_settled";
+const STORAGE_KEY_GROUP_BY_TAG = "gdd_group_by_tag";
+const STORAGE_KEY_SORT_BY = "gdd_sort_by";
+
+const VALID_VIEW_MODES = new Set(["cards", "list", "compact"]);
+const VALID_SORT_KEYS = new Set(["newest", "activity", "alpha", "conflicts"]);
 
 export const DEFAULT_ROLES = [
   "Game Designer 1",
@@ -59,6 +66,16 @@ const initialTheme =
   readStorage(STORAGE_KEY_THEME, "dark") === "light" ? "light" : "dark";
 const initialLang =
   readStorage(STORAGE_KEY_LANG, "tr") === "en" ? "en" : "tr";
+const rawViewMode = readStorage(STORAGE_KEY_VIEW_MODE, "cards");
+const initialViewMode = VALID_VIEW_MODES.has(rawViewMode)
+  ? rawViewMode
+  : "cards";
+const initialHideSettled =
+  readStorage(STORAGE_KEY_HIDE_SETTLED, "false") === "true";
+const initialGroupByTag =
+  readStorage(STORAGE_KEY_GROUP_BY_TAG, "false") === "true";
+const rawSortBy = readStorage(STORAGE_KEY_SORT_BY, "newest");
+const initialSortBy = VALID_SORT_KEYS.has(rawSortBy) ? rawSortBy : "newest";
 
 export const state = {
   firebaseReady: false,
@@ -78,6 +95,10 @@ export const state = {
   activeTag: "ALL",
   searchQuery: "",
   showArchived: false,
+  viewMode: initialViewMode,
+  hideSettled: initialHideSettled,
+  groupByTag: initialGroupByTag,
+  sortBy: initialSortBy,
 };
 
 const listeners = new Set();
@@ -138,4 +159,36 @@ export function applyLanguage(lang) {
 
 export function toggleLanguage() {
   applyLanguage(state.lang === "tr" ? "en" : "tr");
+}
+
+export function setViewMode(mode) {
+  const normalized = VALID_VIEW_MODES.has(mode) ? mode : "cards";
+  writeStorage(STORAGE_KEY_VIEW_MODE, normalized);
+  if (state.viewMode !== normalized) {
+    setState({ viewMode: normalized });
+  }
+}
+
+export function setHideSettled(bool) {
+  const normalized = Boolean(bool);
+  writeStorage(STORAGE_KEY_HIDE_SETTLED, normalized ? "true" : "false");
+  if (state.hideSettled !== normalized) {
+    setState({ hideSettled: normalized });
+  }
+}
+
+export function setGroupByTag(bool) {
+  const normalized = Boolean(bool);
+  writeStorage(STORAGE_KEY_GROUP_BY_TAG, normalized ? "true" : "false");
+  if (state.groupByTag !== normalized) {
+    setState({ groupByTag: normalized });
+  }
+}
+
+export function setSortBy(sortKey) {
+  const normalized = VALID_SORT_KEYS.has(sortKey) ? sortKey : "newest";
+  writeStorage(STORAGE_KEY_SORT_BY, normalized);
+  if (state.sortBy !== normalized) {
+    setState({ sortBy: normalized });
+  }
 }
