@@ -373,6 +373,62 @@ const translations = {
     pdfStageNoVotes: "Oy Yok",
     pdfUntitledMechanic: "Adsız Mekanik",
     qPrefix: "S",
+
+    // Phase 7: QoL Pack (Backup, Last Activity, Status Filters, In-Place Question Editor)
+    backupJsonBtn: "💾 Yedek İndir",
+    backupDownloadedToast: "Veritabanı yedeği indirildi!",
+    backupFailedToast: "Veritabanı yedeği indirilemedi.",
+    lastActivityLabel: "Son aktivite: {time}",
+    unvotedHomePill: "📝 {count} oy bekliyor",
+    relTimeJustNow: "Az önce",
+    relTimeMinutesAgo: "{n} dk önce",
+    relTimeHoursAgo: "{n} sa önce",
+    relTimeDaysAgo: "{n} gün önce",
+
+    // Mechanic Status Filter Bar
+    statusFilterAll: "Tümü ({count})",
+    statusFilterUnvoted: "Oy Vermediklerim ({count})",
+    statusFilterConflicts: "Çakışmalar ({count})",
+    statusFilterRound2: "2. Tur ({count})",
+    statusFilterFinalized: "Kesinleşenler ({count})",
+    noFilteredQuestionsMsg: "Bu filtreye uyan soru yok.",
+
+    // In-Place Question Editor Modal
+    editQuestionsBtn: "✏️ Soruları Düzenle",
+    editQuestionsModalTitle: "Soruları Düzenle — {title}",
+    editQuestionsSubtitle:
+      "Mevcut soruların metinlerini ve seçeneklerini diğer soruların oylarını silmeden düzenleyin.",
+    addQuestionBtn: "+ Soru Ekle",
+    addOptionBtn: "+ Seçenek Ekle",
+    deleteQuestionBtn: "🗑 Sil",
+    deleteQuestionAria: "{num}. soruyu sil",
+    minOneQuestionToast:
+      "En az 1 soru kalmalıdır. Tüm soruları kaldırmak için 'Soruları Temizle' kullanın.",
+    deleteQuestionHasDataConfirm:
+      "Bu soruyu silmek oylarını ve yorumlarını da kalıcı olarak silecek. Devam edilsin mi?",
+    confirmDeleteInlineBtn: "Evet, Sil",
+    questionTextFieldLabel: "Soru Metni *",
+    questionTextFieldPlaceholder: "Soruyu buraya yazın...",
+    questionTagFieldLabel: "Etiket (opsiyonel)",
+    questionTagFieldPlaceholder: "örn. MİMARİ",
+    questionDescFieldLabel: "Açıklama (opsiyonel)",
+    questionDescFieldPlaceholder: "Kısa bağlam veya teknik açıklama...",
+    questionOptionsLabel: "Seçenekler (en az 2)",
+    optionTextPlaceholder: "Seçenek metni...",
+    optionCustomCheckboxLabel: "Özel (yazılabilir)",
+    removeOptionAria: "{letter} seçeneğini kaldır",
+    removeOptionHasVotesWarn:
+      "Bu seçenekte mevcut oylar var. Yine de kaldırılsın mı?",
+    newQuestionDefaultOptA: "Seçenek A",
+    newQuestionDefaultOptB: "Seçenek B",
+    newQuestionDefaultOptC: "Seçenek C",
+    newQuestionDefaultOptD: "Diğer (özel yazın):",
+    errEditQuestionEmptyText: "{num}. sorunun metni boş olamaz.",
+    errEditQuestionMinOpts: "{num}. soruda en az 2 seçenek olmalıdır.",
+    errEditOptionEmptyText: "{qNum}. soru, {letter} seçeneğinin metni boş olamaz.",
+    questionsUpdatedToast: "Sorular güncellendi!",
+    questionsSaveError: "Sorular kaydedilemedi.",
+    questionHasDataBadge: "Oy/yorum var",
   },
 
   en: {
@@ -744,6 +800,62 @@ const translations = {
     pdfStageNoVotes: "No Votes",
     pdfUntitledMechanic: "Untitled Mechanic",
     qPrefix: "Q",
+
+    // Phase 7: QoL Pack (Backup, Last Activity, Status Filters, In-Place Question Editor)
+    backupJsonBtn: "💾 Backup JSON",
+    backupDownloadedToast: "Database backup downloaded!",
+    backupFailedToast: "Could not download database backup.",
+    lastActivityLabel: "Last activity: {time}",
+    unvotedHomePill: "📝 {count} unvoted",
+    relTimeJustNow: "Just now",
+    relTimeMinutesAgo: "{n}m ago",
+    relTimeHoursAgo: "{n}h ago",
+    relTimeDaysAgo: "{n}d ago",
+
+    // Mechanic Status Filter Bar
+    statusFilterAll: "All ({count})",
+    statusFilterUnvoted: "Unvoted by Me ({count})",
+    statusFilterConflicts: "Conflicts ({count})",
+    statusFilterRound2: "Round 2 ({count})",
+    statusFilterFinalized: "Finalized ({count})",
+    noFilteredQuestionsMsg: "No questions match this filter.",
+
+    // In-Place Question Editor Modal
+    editQuestionsBtn: "✏️ Edit Questions",
+    editQuestionsModalTitle: "Edit Questions — {title}",
+    editQuestionsSubtitle:
+      "Edit question wording, tags, and options without wiping votes on untouched questions.",
+    addQuestionBtn: "+ Add Question",
+    addOptionBtn: "+ Add Option",
+    deleteQuestionBtn: "🗑 Delete",
+    deleteQuestionAria: "Delete question {num}",
+    minOneQuestionToast:
+      "At least 1 question must remain. Use 'Clear Questions' on the Home card to remove all.",
+    deleteQuestionHasDataConfirm:
+      "Deleting this question will permanently remove its votes and comments. Continue?",
+    confirmDeleteInlineBtn: "Yes, Delete",
+    questionTextFieldLabel: "Question Text *",
+    questionTextFieldPlaceholder: "Enter question text...",
+    questionTagFieldLabel: "Tag (optional)",
+    questionTagFieldPlaceholder: "e.g. ARCHITECTURE",
+    questionDescFieldLabel: "Description (optional)",
+    questionDescFieldPlaceholder: "Short context or technical note...",
+    questionOptionsLabel: "Options (at least 2)",
+    optionTextPlaceholder: "Option text...",
+    optionCustomCheckboxLabel: "Custom (writable)",
+    removeOptionAria: "Remove option {letter}",
+    removeOptionHasVotesWarn:
+      "This option already has votes. Remove it anyway?",
+    newQuestionDefaultOptA: "Option A",
+    newQuestionDefaultOptB: "Option B",
+    newQuestionDefaultOptC: "Option C",
+    newQuestionDefaultOptD: "Other (write custom):",
+    errEditQuestionEmptyText: "Question #{num} text cannot be empty.",
+    errEditQuestionMinOpts: "Question #{num} must have at least 2 options.",
+    errEditOptionEmptyText: "Question #{qNum}, Option {letter} text cannot be empty.",
+    questionsUpdatedToast: "Questions updated!",
+    questionsSaveError: "Could not save questions.",
+    questionHasDataBadge: "Has votes/comments",
   },
 };
 
@@ -849,4 +961,40 @@ export function formatDecisionAttribution(decision) {
 
   // 3. Safe fallback
   return rawLockedBy;
+}
+
+/**
+ * Formats a Unix millisecond timestamp as localized relative time (TR / EN).
+ */
+export function formatRelativeTime(timestamp) {
+  const ts = Number(timestamp);
+  if (!ts || !Number.isFinite(ts)) {
+    return "";
+  }
+
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) {
+    return t("relTimeJustNow");
+  }
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) {
+    return t("relTimeMinutesAgo", { n: diffMin });
+  }
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) {
+    return t("relTimeHoursAgo", { n: diffHours });
+  }
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) {
+    return t("relTimeDaysAgo", { n: diffDays });
+  }
+  try {
+    const locale = state.lang === "en" ? "en-US" : "tr-TR";
+    return new Date(ts).toLocaleDateString(locale, {
+      month: "short",
+      day: "numeric",
+    });
+  } catch {
+    return "";
+  }
 }

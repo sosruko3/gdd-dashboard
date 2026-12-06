@@ -5,11 +5,13 @@ import {
   updateMechanicInfo,
   saveRoles,
   clearAllRoleClaims,
+  saveEditedQuestions,
 } from "../firebase-service.js";
 import {
   slugifyId,
   validateAndNormalizeMechanicJson,
 } from "../utils/json-validator.js";
+import { getOptionLetter } from "../utils/conflict-utils.js";
 import { showToast } from "./toast.js";
 
 const EMOJI_PRESETS = ["🚀", "⚔️", "🛡️", "🎯", "🧩", "🗺️", "🎨", "🔊"];
@@ -17,7 +19,7 @@ const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
 let activeCloseFn = null;
 
-function mountModal({ title, large = false }) {
+function mountModal({ title, large = false, extraClass = "" }) {
   const modalRoot = document.getElementById("modal-root");
   if (!modalRoot) {
     return null;
@@ -36,7 +38,13 @@ function mountModal({ title, large = false }) {
   backdrop.className = "modal-backdrop";
 
   const dialog = document.createElement("div");
-  dialog.className = large ? "modal-card modal-card-lg" : "modal-card";
+  dialog.className = [
+    "modal-card",
+    large ? "modal-card-lg" : "",
+    extraClass,
+  ]
+    .filter(Boolean)
+    .join(" ");
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("aria-labelledby", "admin-action-modal-title");
@@ -949,4 +957,590 @@ export function openManageRolesModal() {
   renderList();
   modal.body.append(subtitle, listEl, addRow, errorBox, actions);
   addInput.focus();
+}
+
+function questionHasExistingData(qId, mech) {
+  if (!qId || !mech) return false;
+  const hasVotes =
+    mech.votes?.[qId] && Object.keys(mech.votes[qId]).length > 0;
+  const hasFinalVotes =
+    mech.finalVotes?.[qId] && Object.keys(mech.finalVotes[qId]).length > 0;
+  const hasDecision = Boolean(mech.decisions?.[qId]);
+  const hasComments =
+    mech.comments?.[qId] && Object.keys(mech.comments[qId]).length > 0;
+  return Boolean(hasVotes || hasFinalVotes || hasDecision || hasComments);
+}
+
+function optionHasExistingVotes(qId, optId, mech) {
+  if (!qId || !optId || !mech) return false;
+  if (mech.votes?.[qId]) {
+    for (const vote of Object.values(mech.votes[qId])) {
+      if (vote?.options?.[optId]) return true;
+    }
+  }
+  if (mech.finalVotes?.[qId]) {
+    for (const vote of Object.values(mech.finalVotes[qId])) {
+      if (vote?.optionId === optId) return true;
+    }
+  }
+  if (mech.decisions?.[qId]?.optionId === optId) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * In-Place Question Editor modal (Admin Only):
+ * Edit wording/tags/descriptions/options, add new questions/options, or delete
+ * individual questions without wiping votes on untouched questions.
+ */
+export function openEditQuestionsModal(mech) {
+  if (!mech?.metadata) return;
+  const meta = mech.metadata;
+
+  const modal = mountModal({
+    title: t("editQuestionsModalTitle", { title: meta.title || meta.id }),
+    extraClass: "modal-editor",
+  });
+  if (!modal) return;
+
+  const originalQuestions = Array.isArray(meta.questions) ? meta.questions : [];
+  const originalQIds = new Set(originalQuestions.map((q) => q.id));
+
+  // Deep-copy working list
+  const workingQuestions = originalQuestions.map((q) => ({
+    id: q.id,
+    tag: typeof q.tag === "string" ? q.tag : "",
+    text: typeof q.text === "string" ? q.text : "",
+    description: typeof q.description === "string" ? q.description : "",
+    mediaUrl: typeof q.mediaUrl === "string" ? q.mediaUrl : "",
+    options: (Array.isArray(q.options) ? q.options : []).map((opt) => ({
+      id: opt.id,
+      text: typeof opt.text === "string" ? opt.text : "",
+      isCustom: opt.isCustom === true,
+    })),
+  }));
+
+  const deletedIds = new Set();
+  const expandedQIds = new Set(
+    workingQuestions.length > 0 ? [workingQuestions[0].id] : []
+  );
+  const usedOptIdsByQ = new Map();
+  for (const q of workingQuestions) {
+    usedOptIdsByQ.set(q.id, new Set(q.options.map((o) => o.id)));
+  }
+
+  let pendingDeleteQId = null;
+  let pendingDeleteOptKey = null;
+
+  function generateNextQuestionId() {
+    let maxNum = 0;
+    const allIds = [...workingQuestions.map((q) => q.id), ...deletedIds];
+    for (const id of allIds) {
+      const m = String(id).match(/^q(\d+)$/i);
+      if (m) {
+        const num = Number(m[1]);
+        if (num > maxNum) maxNum = num;
+      }
+    }
+    let candidate = `q${maxNum + 1}`;
+    const taken = new Set(allIds);
+    while (taken.has(candidate)) {
+      maxNum += 1;
+      candidate = `q${maxNum + 1}`;
+    }
+    return candidate;
+  }
+
+  function generateNextOptionId(qId) {
+    if (!usedOptIdsByQ.has(qId)) {
+      usedOptIdsByQ.set(qId, new Set());
+    }
+    const used = usedOptIdsByQ.get(qId);
+    for (let i = 0; i < 26; i += 1) {
+      const cand = `opt${String.fromCharCode(65 + i)}`;
+      if (!used.has(cand)) {
+        used.add(cand);
+        return cand;
+      }
+    }
+    let idx = 27;
+    while (used.has(`opt${idx}`)) {
+      idx += 1;
+    }
+    const cand = `opt${idx}`;
+    used.add(cand);
+    return cand;
+  }
+
+  const subtitle = document.createElement("p");
+  subtitle.className = "card-subtitle";
+  subtitle.textContent = t("editQuestionsSubtitle");
+
+  const listEl = document.createElement("div");
+  listEl.className = "q-editor-list";
+
+  const addBar = document.createElement("div");
+  addBar.className = "q-editor-add-bar";
+
+  const addQuestionBtn = document.createElement("button");
+  addQuestionBtn.type = "button";
+  addQuestionBtn.className = "btn btn-ghost";
+  addQuestionBtn.textContent = t("addQuestionBtn");
+  addQuestionBtn.setAttribute("data-editor-add-q", "true");
+  addBar.appendChild(addQuestionBtn);
+
+  const errorBox = document.createElement("p");
+  errorBox.className = "form-error";
+  errorBox.setAttribute("role", "alert");
+
+  const actions = document.createElement("div");
+  actions.className = "modal-actions";
+
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "btn btn-ghost";
+  cancelBtn.textContent = t("cancelBtn");
+  cancelBtn.addEventListener("click", modal.close);
+
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "button";
+  saveBtn.className = "btn btn-primary";
+  saveBtn.textContent = t("saveChangesBtn");
+  saveBtn.setAttribute("data-editor-save", "true");
+
+  actions.append(cancelBtn, saveBtn);
+
+  function renderEditorList(focusQuestionId = null, focusOptId = null) {
+    listEl.replaceChildren();
+    const qPrefix = t("qPrefix");
+
+    workingQuestions.forEach((q, qIdx) => {
+      const qNum = qIdx + 1;
+      const isExpanded = expandedQIds.has(q.id);
+      const hasData = questionHasExistingData(q.id, mech);
+
+      const item = document.createElement("div");
+      item.className = "q-editor-item";
+      item.setAttribute("data-editor-q", q.id);
+
+      // Accordion Header
+      const head = document.createElement("div");
+      head.className = "q-editor-head";
+
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "q-editor-toggle";
+      toggleBtn.setAttribute("aria-expanded", String(isExpanded));
+
+      const numBadge = document.createElement("span");
+      numBadge.className = "question-number-badge";
+      numBadge.textContent = `${qPrefix}${qNum}`;
+
+      const previewSpan = document.createElement("span");
+      previewSpan.className = "q-editor-preview";
+      previewSpan.textContent = q.text || t("questionTextFieldPlaceholder");
+
+      const chevron = document.createElement("span");
+      chevron.className = "muted";
+      chevron.textContent = isExpanded ? "▾" : "▸";
+
+      toggleBtn.append(numBadge, previewSpan, chevron);
+      toggleBtn.addEventListener("click", () => {
+        if (expandedQIds.has(q.id)) {
+          expandedQIds.delete(q.id);
+        } else {
+          expandedQIds.add(q.id);
+        }
+        renderEditorList();
+      });
+
+      const headActions = document.createElement("div");
+      headActions.className = "q-editor-head-actions";
+
+      if (hasData) {
+        const dataBadge = document.createElement("span");
+        dataBadge.className = "badge badge-neutral";
+        dataBadge.textContent = t("questionHasDataBadge");
+        headActions.appendChild(dataBadge);
+      }
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-sm btn-danger-ghost";
+      delBtn.textContent = t("deleteQuestionBtn");
+      delBtn.setAttribute("aria-label", t("deleteQuestionAria", { num: qNum }));
+      delBtn.setAttribute("data-editor-del-q", q.id);
+      delBtn.addEventListener("click", () => {
+        if (workingQuestions.length <= 1) {
+          showToast(t("minOneQuestionToast"), "info");
+          return;
+        }
+        if (hasData) {
+          pendingDeleteQId = q.id;
+          renderEditorList();
+          return;
+        }
+        workingQuestions.splice(qIdx, 1);
+        if (originalQIds.has(q.id)) {
+          deletedIds.add(q.id);
+        }
+        expandedQIds.delete(q.id);
+        pendingDeleteQId = null;
+        renderEditorList();
+      });
+
+      headActions.appendChild(delBtn);
+      head.append(toggleBtn, headActions);
+      item.appendChild(head);
+
+      // Inline delete warning bar when deleting a question with votes/comments
+      if (pendingDeleteQId === q.id) {
+        const warnBar = document.createElement("div");
+        warnBar.className = "q-editor-warn-bar";
+
+        const warnMsg = document.createElement("span");
+        warnMsg.textContent = t("deleteQuestionHasDataConfirm");
+
+        const warnActions = document.createElement("div");
+        warnActions.className = "q-editor-warn-actions";
+
+        const cancelDelBtn = document.createElement("button");
+        cancelDelBtn.type = "button";
+        cancelDelBtn.className = "btn btn-sm btn-ghost";
+        cancelDelBtn.textContent = t("cancelBtn");
+        cancelDelBtn.addEventListener("click", () => {
+          pendingDeleteQId = null;
+          renderEditorList();
+        });
+
+        const confirmDelBtn = document.createElement("button");
+        confirmDelBtn.type = "button";
+        confirmDelBtn.className = "btn btn-sm btn-danger";
+        confirmDelBtn.textContent = t("confirmDeleteInlineBtn");
+        confirmDelBtn.setAttribute("data-editor-confirm-del-q", q.id);
+        confirmDelBtn.addEventListener("click", () => {
+          workingQuestions.splice(qIdx, 1);
+          if (originalQIds.has(q.id)) {
+            deletedIds.add(q.id);
+          }
+          expandedQIds.delete(q.id);
+          pendingDeleteQId = null;
+          renderEditorList();
+        });
+
+        warnActions.append(cancelDelBtn, confirmDelBtn);
+        warnBar.append(warnMsg, warnActions);
+        item.appendChild(warnBar);
+      }
+
+      // Expanded Question Body
+      const body = document.createElement("div");
+      body.className = "q-editor-body";
+      body.hidden = !isExpanded;
+
+      // Question Text
+      const textGroup = document.createElement("div");
+      textGroup.className = "form-group";
+      textGroup.style.marginBottom = "0";
+      const textLabel = document.createElement("label");
+      textLabel.textContent = t("questionTextFieldLabel");
+      const textInput = document.createElement("input");
+      textInput.type = "text";
+      textInput.className = "text-input";
+      textInput.placeholder = t("questionTextFieldPlaceholder");
+      textInput.value = q.text;
+      textInput.setAttribute("data-editor-q-text", q.id);
+      textInput.addEventListener("input", () => {
+        q.text = textInput.value;
+        previewSpan.textContent =
+          q.text.trim() || t("questionTextFieldPlaceholder");
+      });
+      textGroup.append(textLabel, textInput);
+
+      // Tag + Description row
+      const metaRow = document.createElement("div");
+      metaRow.className = "form-row-2";
+
+      const tagGroup = document.createElement("div");
+      tagGroup.className = "form-group";
+      tagGroup.style.marginBottom = "0";
+      const tagLabel = document.createElement("label");
+      tagLabel.textContent = t("questionTagFieldLabel");
+      const tagInput = document.createElement("input");
+      tagInput.type = "text";
+      tagInput.className = "text-input";
+      tagInput.placeholder = t("questionTagFieldPlaceholder");
+      tagInput.value = q.tag;
+      tagInput.setAttribute("data-editor-q-tag", q.id);
+      tagInput.addEventListener("input", () => {
+        q.tag = tagInput.value;
+      });
+      tagGroup.append(tagLabel, tagInput);
+
+      const descGroup = document.createElement("div");
+      descGroup.className = "form-group";
+      descGroup.style.marginBottom = "0";
+      const descLabel = document.createElement("label");
+      descLabel.textContent = t("questionDescFieldLabel");
+      const descInput = document.createElement("input");
+      descInput.type = "text";
+      descInput.className = "text-input";
+      descInput.placeholder = t("questionDescFieldPlaceholder");
+      descInput.value = q.description;
+      descInput.setAttribute("data-editor-q-desc", q.id);
+      descInput.addEventListener("input", () => {
+        q.description = descInput.value;
+      });
+      descGroup.append(descLabel, descInput);
+
+      metaRow.append(tagGroup, descGroup);
+
+      // Options List
+      const optsWrap = document.createElement("div");
+      optsWrap.className = "q-editor-options";
+
+      const optsHeading = document.createElement("label");
+      optsHeading.className = "form-hint";
+      optsHeading.style.fontWeight = "600";
+      optsHeading.textContent = t("questionOptionsLabel");
+      optsWrap.appendChild(optsHeading);
+
+      q.options.forEach((opt, optIdx) => {
+        const optKey = `${q.id}::${opt.id}`;
+        const letter = getOptionLetter(optIdx);
+
+        const optRow = document.createElement("div");
+        optRow.className = "q-editor-opt-row";
+
+        const letterChip = document.createElement("span");
+        letterChip.className = "option-letter";
+        letterChip.textContent = letter;
+
+        const optInput = document.createElement("input");
+        optInput.type = "text";
+        optInput.className = "text-input";
+        optInput.placeholder = t("optionTextPlaceholder");
+        optInput.value = opt.text;
+        optInput.setAttribute("data-editor-opt-text", `${q.id}::${opt.id}`);
+        optInput.addEventListener("input", () => {
+          opt.text = optInput.value;
+        });
+
+        const customLabel = document.createElement("label");
+        customLabel.className = "q-editor-custom-label";
+        const customCb = document.createElement("input");
+        customCb.type = "checkbox";
+        customCb.checked = opt.isCustom === true;
+        customCb.addEventListener("change", () => {
+          opt.isCustom = customCb.checked;
+        });
+        const customTextSpan = document.createElement("span");
+        customTextSpan.textContent = t("optionCustomCheckboxLabel");
+        customLabel.append(customCb, customTextSpan);
+
+        const removeOptBtn = document.createElement("button");
+        removeOptBtn.type = "button";
+        removeOptBtn.className = "btn btn-sm btn-danger-ghost";
+        removeOptBtn.textContent = "✕";
+        removeOptBtn.disabled = q.options.length <= 2;
+        removeOptBtn.setAttribute(
+          "aria-label",
+          t("removeOptionAria", { letter })
+        );
+        removeOptBtn.addEventListener("click", () => {
+          if (q.options.length <= 2) return;
+          if (optionHasExistingVotes(q.id, opt.id, mech)) {
+            pendingDeleteOptKey = optKey;
+            renderEditorList();
+            return;
+          }
+          q.options.splice(optIdx, 1);
+          pendingDeleteOptKey = null;
+          renderEditorList();
+        });
+
+        optRow.append(letterChip, optInput, customLabel, removeOptBtn);
+        optsWrap.appendChild(optRow);
+
+        if (pendingDeleteOptKey === optKey) {
+          const optWarn = document.createElement("div");
+          optWarn.className = "q-editor-warn-bar";
+          const msgSpan = document.createElement("span");
+          msgSpan.textContent = t("removeOptionHasVotesWarn");
+          const warnBtns = document.createElement("div");
+          warnBtns.className = "q-editor-warn-actions";
+
+          const cancelOptDel = document.createElement("button");
+          cancelOptDel.type = "button";
+          cancelOptDel.className = "btn btn-sm btn-ghost";
+          cancelOptDel.textContent = t("cancelBtn");
+          cancelOptDel.addEventListener("click", () => {
+            pendingDeleteOptKey = null;
+            renderEditorList();
+          });
+
+          const confirmOptDel = document.createElement("button");
+          confirmOptDel.type = "button";
+          confirmOptDel.className = "btn btn-sm btn-danger";
+          confirmOptDel.textContent = t("confirmDeleteInlineBtn");
+          confirmOptDel.addEventListener("click", () => {
+            q.options.splice(optIdx, 1);
+            pendingDeleteOptKey = null;
+            renderEditorList();
+          });
+
+          warnBtns.append(cancelOptDel, confirmOptDel);
+          optWarn.append(msgSpan, warnBtns);
+          optsWrap.appendChild(optWarn);
+        }
+
+        if (focusQuestionId === q.id && focusOptId === opt.id) {
+          window.setTimeout(() => optInput.focus(), 0);
+        }
+      });
+
+      const addOptBtn = document.createElement("button");
+      addOptBtn.type = "button";
+      addOptBtn.className = "btn btn-sm btn-ghost";
+      addOptBtn.style.alignSelf = "flex-start";
+      addOptBtn.textContent = t("addOptionBtn");
+      addOptBtn.setAttribute("data-editor-add-opt", q.id);
+      addOptBtn.addEventListener("click", () => {
+        const newOptId = generateNextOptionId(q.id);
+        q.options.push({ id: newOptId, text: "", isCustom: false });
+        renderEditorList(q.id, newOptId);
+      });
+      optsWrap.appendChild(addOptBtn);
+
+      body.append(textGroup, metaRow, optsWrap);
+      item.appendChild(body);
+      listEl.appendChild(item);
+
+      if (focusQuestionId === q.id && !focusOptId) {
+        window.setTimeout(() => {
+          if (typeof item.scrollIntoView === "function") {
+            item.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+          textInput.focus();
+        }, 0);
+      }
+    });
+  }
+
+  addQuestionBtn.addEventListener("click", () => {
+    const newId = generateNextQuestionId();
+    const newQ = {
+      id: newId,
+      tag: "",
+      text: "",
+      description: "",
+      mediaUrl: "",
+      options: [
+        { id: "optA", text: t("newQuestionDefaultOptA"), isCustom: false },
+        { id: "optB", text: t("newQuestionDefaultOptB"), isCustom: false },
+        { id: "optC", text: t("newQuestionDefaultOptC"), isCustom: false },
+        { id: "optD", text: t("newQuestionDefaultOptD"), isCustom: true },
+      ],
+    };
+    usedOptIdsByQ.set(newId, new Set(["optA", "optB", "optC", "optD"]));
+    workingQuestions.push(newQ);
+    expandedQIds.add(newId);
+    renderEditorList(newId, null);
+  });
+
+  saveBtn.addEventListener("click", async () => {
+    errorBox.textContent = "";
+
+    const cleanedQuestions = [];
+    const syncedDecisions = {};
+
+    for (let i = 0; i < workingQuestions.length; i += 1) {
+      const q = workingQuestions[i];
+      const qNum = i + 1;
+      const trimmedText = q.text.trim();
+      if (!trimmedText) {
+        expandedQIds.add(q.id);
+        renderEditorList();
+        errorBox.textContent = t("errEditQuestionEmptyText", { num: qNum });
+        return;
+      }
+      if (!Array.isArray(q.options) || q.options.length < 2) {
+        expandedQIds.add(q.id);
+        renderEditorList();
+        errorBox.textContent = t("errEditQuestionMinOpts", { num: qNum });
+        return;
+      }
+
+      const cleanedOpts = [];
+      for (let j = 0; j < q.options.length; j += 1) {
+        const opt = q.options[j];
+        const optText = opt.text.trim();
+        if (!optText) {
+          expandedQIds.add(q.id);
+          renderEditorList();
+          errorBox.textContent = t("errEditOptionEmptyText", {
+            qNum,
+            letter: getOptionLetter(j),
+          });
+          return;
+        }
+        const cleanedOpt = { id: opt.id, text: optText };
+        if (opt.isCustom === true) {
+          cleanedOpt.isCustom = true;
+        }
+        cleanedOpts.push(cleanedOpt);
+      }
+
+      const cleanedQ = {
+        id: q.id,
+        tag: q.tag.trim(),
+        text: trimmedText,
+        description: q.description.trim(),
+        mediaUrl: q.mediaUrl || "",
+        options: cleanedOpts,
+      };
+      cleanedQuestions.push(cleanedQ);
+
+      // Sync finalized standard decision text if option wording changed
+      const existingDecision = mech.decisions?.[q.id];
+      if (existingDecision && existingDecision.optionId) {
+        const matchingOpt = cleanedOpts.find(
+          (o) => o.id === existingDecision.optionId
+        );
+        if (
+          matchingOpt &&
+          !matchingOpt.isCustom &&
+          matchingOpt.text !== existingDecision.text
+        ) {
+          syncedDecisions[q.id] = matchingOpt.text;
+        }
+      }
+    }
+
+    saveBtn.disabled = true;
+    cancelBtn.disabled = true;
+    addQuestionBtn.disabled = true;
+    saveBtn.textContent = t("savingBtn");
+
+    try {
+      await saveEditedQuestions(
+        meta.id,
+        cleanedQuestions,
+        [...deletedIds],
+        syncedDecisions
+      );
+      showToast(t("questionsUpdatedToast"), "success");
+      modal.close();
+    } catch (error) {
+      errorBox.textContent = error?.message || t("questionsSaveError");
+      saveBtn.disabled = false;
+      cancelBtn.disabled = false;
+      addQuestionBtn.disabled = false;
+      saveBtn.textContent = t("saveChangesBtn");
+    }
+  });
+
+  renderEditorList();
+  modal.body.append(subtitle, listEl, addBar, errorBox, actions);
 }

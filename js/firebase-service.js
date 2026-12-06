@@ -9,6 +9,7 @@ import {
   getDatabase,
   ref,
   onValue,
+  get,
   set,
   update,
   remove,
@@ -467,4 +468,55 @@ export function clearAllRoleClaims() {
     return Promise.reject(new Error("Firebase Database is not initialized."));
   }
   return remove(ref(db, "claimedRoles"));
+}
+
+/**
+ * Fetches a full read-only snapshot of the Firebase Realtime Database for backup.
+ */
+export async function fetchFullDatabaseSnapshot() {
+  if (!db) {
+    throw new Error("Firebase Database is not initialized.");
+  }
+  const snap = await get(ref(db, "/"));
+  return snap.val() || {};
+}
+
+/**
+ * Admin-only atomic update for in-place question editing:
+ * - Saves updated metadata/questions and stamps metadata/questionsUpdatedAt
+ * - Removes orphaned votes/finalVotes/decisions/comments/roundState for deleted question IDs
+ * - Keeps finalized standard decision texts synced when an option's wording was edited
+ */
+export function saveEditedQuestions(
+  mechId,
+  updatedQuestions,
+  deletedQuestionIds = [],
+  syncedDecisions = {}
+) {
+  if (!db) {
+    return Promise.reject(new Error("Firebase Database is not initialized."));
+  }
+
+  const updates = {
+    "metadata/questions": updatedQuestions,
+    "metadata/questionsUpdatedAt": Date.now(),
+  };
+
+  for (const qId of deletedQuestionIds) {
+    if (!qId) continue;
+    updates[`votes/${qId}`] = null;
+    updates[`finalVotes/${qId}`] = null;
+    updates[`decisions/${qId}`] = null;
+    updates[`comments/${qId}`] = null;
+    updates[`roundState/${qId}`] = null;
+  }
+
+  if (syncedDecisions && typeof syncedDecisions === "object") {
+    for (const [qId, newDecisionText] of Object.entries(syncedDecisions)) {
+      if (!qId || typeof newDecisionText !== "string") continue;
+      updates[`decisions/${qId}/text`] = newDecisionText;
+    }
+  }
+
+  return update(ref(db, `mechanics/${mechId}`), updates);
 }

@@ -347,3 +347,18 @@
     padding: 10px 12px;
   }
 }
+
+/* Phase 7: Compact Unvoted Pill & Subtle Last Activity */
+.badge-unvoted {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+.mechanic-last-activity {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-color);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}

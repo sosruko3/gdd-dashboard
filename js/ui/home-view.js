@@ -1,14 +1,19 @@
 import { state, setState } from "../state.js";
-import { t } from "../i18n.js";
+import { t, formatRelativeTime } from "../i18n.js";
 import { navigate } from "../router.js";
 import {
   updateMechanicInfo,
   clearMechanicQuestions,
   resetMechanicVotes,
   deleteMechanic,
+  fetchFullDatabaseSnapshot,
 } from "../firebase-service.js";
-import { SAMPLE_MECHANIC_JSON } from "../utils/json-validator.js";
-import { getMechanicStats } from "../utils/conflict-utils.js";
+import { SAMPLE_MECHANIC_JSON, roleToKey } from "../utils/json-validator.js";
+import {
+  getMechanicStats,
+  getUnvotedCountForRole,
+  getMechanicLastActivity,
+} from "../utils/conflict-utils.js";
 import { showToast } from "./toast.js";
 import {
   openConfirmModal,
@@ -36,15 +41,25 @@ function getMechanicList() {
       minVoters: Number(rawMeta.minVoters) || 2,
       archived: Boolean(rawMeta.archived),
       createdAt: Number(rawMeta.createdAt) || 0,
+      questionsUpdatedAt: Number(rawMeta.questionsUpdatedAt) || 0,
       questions,
     };
 
-    const stats = getMechanicStats({ ...record, metadata: meta });
+    const normalizedRecord = { ...record, metadata: meta };
+    const stats = getMechanicStats(normalizedRecord);
+    const currentRoleKey = state.selectedRole ? roleToKey(state.selectedRole) : "";
+    const unvotedCount =
+      currentRoleKey && questions.length > 0
+        ? getUnvotedCountForRole(normalizedRecord, currentRoleKey)
+        : 0;
+    const lastActivity = getMechanicLastActivity(normalizedRecord);
 
     return {
       meta,
-      record,
+      record: normalizedRecord,
       stats,
+      unvotedCount,
+      lastActivity,
       isDraft: questions.length === 0,
       totalQuestions: stats.totalQuestions,
       lockedCount: stats.finalizedCount,
@@ -150,7 +165,41 @@ function renderAdminBar(adminBarHost) {
     copySampleJson();
   });
 
-  actions.append(createBtn, uploadBtn, rolesBtn, copyBtn);
+  const backupBtn = document.createElement("button");
+  backupBtn.type = "button";
+  backupBtn.className = "btn btn-ghost";
+  backupBtn.textContent = t("backupJsonBtn");
+  backupBtn.setAttribute("data-backup-json", "true");
+  backupBtn.addEventListener("click", async () => {
+    backupBtn.disabled = true;
+    try {
+      const snapshot = await fetchFullDatabaseSnapshot();
+      const jsonText = JSON.stringify(snapshot, null, 2);
+      const today = new Date().toISOString().slice(0, 10);
+      const filename = `gdd-backup-${today}.json`;
+      const blob = new Blob([jsonText], {
+        type: "application/json;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 1000);
+      showToast(t("backupDownloadedToast"), "success");
+    } catch (error) {
+      console.error("Failed to download backup:", error);
+      showToast(error?.message || t("backupFailedToast"), "error");
+    } finally {
+      backupBtn.disabled = false;
+    }
+  });
+
+  actions.append(createBtn, uploadBtn, rolesBtn, copyBtn, backupBtn);
   bar.append(label, actions);
   adminBarHost.appendChild(bar);
 }
@@ -168,7 +217,8 @@ function createFooterButton(label, className, onClick) {
 }
 
 function createMechanicCard(item) {
-  const { meta, stats, isDraft, totalQuestions } = item;
+  const { meta, stats, unvotedCount, lastActivity, isDraft, totalQuestions } =
+    item;
   const isAdmin = Boolean(state.adminUser);
 
   const card = document.createElement("article");
@@ -306,6 +356,13 @@ function createMechanicCard(item) {
       });
       metaRow.appendChild(conflictBadge);
     }
+
+    if (unvotedCount > 0) {
+      const unvotedBadge = document.createElement("span");
+      unvotedBadge.className = "badge badge-unvoted";
+      unvotedBadge.textContent = t("unvotedHomePill", { count: unvotedCount });
+      metaRow.appendChild(unvotedBadge);
+    }
   }
 
   if (meta.archived) {
@@ -316,6 +373,17 @@ function createMechanicCard(item) {
   }
 
   body.appendChild(metaRow);
+
+  if (lastActivity > 0) {
+    const activityTime = formatRelativeTime(lastActivity);
+    if (activityTime) {
+      const activityLine = document.createElement("p");
+      activityLine.className = "mechanic-last-activity";
+      activityLine.textContent = t("lastActivityLabel", { time: activityTime });
+      body.appendChild(activityLine);
+    }
+  }
+
   card.append(accent, body);
 
   // Admin Footer (only when logged in as Admin)

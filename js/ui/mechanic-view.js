@@ -7,6 +7,8 @@ import {
   getQuestionRound2Summary,
   getQuestionPhaseState,
   getMechanicStats,
+  hasRoleVotedOnQuestion,
+  getUnvotedCountForRole,
 } from "../utils/conflict-utils.js";
 import {
   saveRound1Vote,
@@ -20,7 +22,7 @@ import {
   addQuestionComment,
   deleteQuestionComment,
 } from "../firebase-service.js";
-import { openConfirmModal } from "./admin-modals.js";
+import { openConfirmModal, openEditQuestionsModal } from "./admin-modals.js";
 import {
   openTddPromptModal,
   exportMechanicToPdf,
@@ -33,6 +35,7 @@ let mountedMechId = null;
 let mountedQuestionsSignature = null;
 let mountedLang = null;
 let activeQuestionTag = "ALL";
+let activeStatusFilter = "ALL";
 let lastPatchedRoleKey = null;
 let beforePrintHandler = null;
 
@@ -54,9 +57,10 @@ function getCurrentActorLabel() {
   return "";
 }
 
-function getQuestionsSignature(questions) {
-  return JSON.stringify(
-    questions.map((q) => ({
+function getQuestionsSignature(questions, questionsUpdatedAt = 0) {
+  return JSON.stringify({
+    updatedAt: Number(questionsUpdatedAt) || 0,
+    questions: questions.map((q) => ({
       id: q?.id || "",
       tag: q?.tag || "",
       text: q?.text || "",
@@ -66,8 +70,8 @@ function getQuestionsSignature(questions) {
         text: opt?.text || "",
         isCustom: Boolean(opt?.isCustom),
       })),
-    }))
-  );
+    })),
+  });
 }
 
 function getRound1StatusBadgeConfig(status) {
@@ -1255,10 +1259,44 @@ function buildMechanicSkeleton(container, mech) {
   bannerHost.id = "mech-banner";
   bannerHost.className = "mech-banner-stack";
 
-  // Question-Tag Filter Bar
+  // Filters Stack (Status Filter Bar + Question-Tag Filter Bar)
+  const filtersStack = document.createElement("div");
+  filtersStack.className = "mech-filters-stack";
+
+  const statusFiltersHost = document.createElement("div");
+  statusFiltersHost.id = "mech-status-filters";
+  statusFiltersHost.className = "status-filter-bar";
+
   const qFiltersHost = document.createElement("div");
   qFiltersHost.id = "mech-q-filters";
   qFiltersHost.className = "question-filter-bar";
+
+  filtersStack.append(statusFiltersHost, qFiltersHost);
+
+  // Filter Empty State Card
+  const filterEmptyCard = document.createElement("div");
+  filterEmptyCard.id = "mech-filter-empty";
+  filterEmptyCard.className = "filter-empty-card";
+  filterEmptyCard.hidden = true;
+
+  const emptyMsg = document.createElement("p");
+  emptyMsg.style.margin = "0";
+  emptyMsg.textContent = t("noFilteredQuestionsMsg");
+
+  const clearFiltersBtn = document.createElement("button");
+  clearFiltersBtn.type = "button";
+  clearFiltersBtn.className = "btn btn-ghost";
+  clearFiltersBtn.textContent = t("clearFiltersBtn");
+  clearFiltersBtn.setAttribute("data-clear-mech-filters", "true");
+  clearFiltersBtn.addEventListener("click", () => {
+    activeStatusFilter = "ALL";
+    activeQuestionTag = "ALL";
+    const latestMech = state.mechanics?.[meta.id] || mech;
+    syncFilterPillStates(stack);
+    applyQuestionFilters(stack, latestMech);
+  });
+
+  filterEmptyCard.append(emptyMsg, clearFiltersBtn);
 
   // Questions List
   const questionsList = document.createElement("div");
@@ -1269,36 +1307,97 @@ function buildMechanicSkeleton(container, mech) {
     questionsList.appendChild(buildQuestionCard(meta.id, q, idx));
   });
 
-  stack.append(heroCard, bannerHost, qFiltersHost, questionsList);
+  stack.append(heroCard, bannerHost, filtersStack, filterEmptyCard, questionsList);
   container.replaceChildren(stack);
 }
 
-function applyQuestionTagFilter(shell) {
-  const cards = shell.querySelectorAll(".question-card");
-  for (const card of cards) {
-    if (activeQuestionTag === "ALL") {
-      card.hidden = false;
-    } else {
-      const cardTag = (card.getAttribute("data-q-tag") || "").toLowerCase();
-      card.hidden = cardTag !== activeQuestionTag.toLowerCase();
+function syncFilterPillStates(shell) {
+  const statusHost = shell.querySelector("#mech-status-filters");
+  if (statusHost) {
+    for (const pill of statusHost.querySelectorAll(".pill")) {
+      const val = pill.getAttribute("data-status-filter") || "";
+      pill.classList.toggle("pill-active", val === activeStatusFilter);
+    }
+  }
+  const tagHost = shell.querySelector("#mech-q-filters");
+  if (tagHost) {
+    for (const pill of tagHost.querySelectorAll(".pill")) {
+      const ov = pill.getAttribute("data-q-filter") || "";
+      const active =
+        ov === "ALL"
+          ? activeQuestionTag === "ALL"
+          : ov.toLowerCase() === activeQuestionTag.toLowerCase();
+      pill.classList.toggle("pill-active", active);
     }
   }
 }
 
-function jumpToQuestion(shell, qId) {
+function doesQuestionMatchStatusFilter(q, mech, roleKey) {
+  if (activeStatusFilter === "ALL") return true;
+  const phase = getQuestionPhaseState(q, mech);
+  if (activeStatusFilter === "FINALIZED") {
+    return phase.stage === "finalized";
+  }
+  if (activeStatusFilter === "ROUND2") {
+    return phase.stage === "round2";
+  }
+  if (activeStatusFilter === "CONFLICT") {
+    return (
+      (phase.stage === "round1" && phase.round1.status === "conflict") ||
+      (phase.stage === "round2" && phase.round2.status === "conflict")
+    );
+  }
+  if (activeStatusFilter === "UNVOTED") {
+    return Boolean(roleKey) && !hasRoleVotedOnQuestion(q, mech, roleKey);
+  }
+  return true;
+}
+
+function applyQuestionFilters(shell, mech) {
+  const questions = Array.isArray(mech?.metadata?.questions)
+    ? mech.metadata.questions
+    : [];
+  const qById = new Map(questions.map((q) => [q.id, q]));
+  const currentRoleKey = state.selectedRole ? roleToKey(state.selectedRole) : "";
+  const cards = shell.querySelectorAll(".question-card");
+
+  let visibleCount = 0;
+  for (const card of cards) {
+    const qId = card.getAttribute("data-q-id") || "";
+    const q = qById.get(qId);
+
+    let matchesTag = true;
+    if (activeQuestionTag !== "ALL") {
+      const cardTag = (card.getAttribute("data-q-tag") || "").toLowerCase();
+      matchesTag = cardTag === activeQuestionTag.toLowerCase();
+    }
+
+    const matchesStatus = q
+      ? doesQuestionMatchStatusFilter(q, mech, currentRoleKey)
+      : true;
+
+    const visible = matchesTag && matchesStatus;
+    card.hidden = !visible;
+    if (visible) {
+      visibleCount += 1;
+    }
+  }
+
+  const emptyCard = shell.querySelector("#mech-filter-empty");
+  if (emptyCard) {
+    emptyCard.hidden = visibleCount > 0 || questions.length === 0;
+  }
+}
+
+function jumpToQuestion(shell, qId, mech) {
   const targetCard = shell.querySelector(`#question-card-${qId}`);
   if (!targetCard) return;
 
   if (targetCard.hidden) {
     activeQuestionTag = "ALL";
-    applyQuestionTagFilter(shell);
-    const filterHost = shell.querySelector("#mech-q-filters");
-    if (filterHost) {
-      for (const pill of filterHost.querySelectorAll(".pill")) {
-        const isAll = pill.getAttribute("data-q-filter") === "ALL";
-        pill.classList.toggle("pill-active", isAll);
-      }
-    }
+    activeStatusFilter = "ALL";
+    syncFilterPillStates(shell);
+    applyQuestionFilters(shell, mech);
   }
 
   if (typeof targetCard.scrollIntoView === "function") {
@@ -1814,6 +1913,19 @@ function patchMechanicView(container, mech) {
 
     actionGroup.append(tddBtn, pdfBtn);
 
+    if (state.adminUser) {
+      const editQsBtn = document.createElement("button");
+      editQsBtn.type = "button";
+      editQsBtn.className = "btn btn-ghost";
+      editQsBtn.textContent = t("editQuestionsBtn");
+      editQsBtn.setAttribute("data-edit-questions", "true");
+      editQsBtn.addEventListener("click", () => {
+        const latestMech = state.mechanics?.[meta.id] || mech;
+        openEditQuestionsModal(latestMech);
+      });
+      actionGroup.appendChild(editQsBtn);
+    }
+
     if (stats.round1Count > 0) {
       const endR1Btn = document.createElement("button");
       endR1Btn.type = "button";
@@ -1877,7 +1989,8 @@ function patchMechanicView(container, mech) {
         jumpBtn.textContent = `${qPrefix}${cq.index + 1}`;
         jumpBtn.setAttribute("data-jump-q", cq.id);
         jumpBtn.addEventListener("click", () => {
-          jumpToQuestion(shell, cq.id);
+          const latestMech = state.mechanics?.[meta.id] || mech;
+          jumpToQuestion(shell, cq.id, latestMech);
         });
         pillsWrap.appendChild(jumpBtn);
       }
@@ -1900,7 +2013,50 @@ function patchMechanicView(container, mech) {
     bannerHost.hidden = bannerHost.childElementCount === 0;
   }
 
-  // 3. Patch Question-Tag Filter Bar
+  // 3. Patch Status Filter Bar & Question-Tag Filter Bar
+  const statusFiltersHost = shell.querySelector("#mech-status-filters");
+  if (statusFiltersHost) {
+    if (!currentRoleKey && activeStatusFilter === "UNVOTED") {
+      activeStatusFilter = "ALL";
+    }
+
+    const unvotedCount = currentRoleKey
+      ? getUnvotedCountForRole(mech, currentRoleKey)
+      : 0;
+
+    statusFiltersHost.replaceChildren();
+    const statusDefs = [
+      { value: "ALL", label: t("statusFilterAll", { count: stats.totalQuestions }) },
+    ];
+    if (currentRoleKey) {
+      statusDefs.push({
+        value: "UNVOTED",
+        label: t("statusFilterUnvoted", { count: unvotedCount }),
+      });
+    }
+    statusDefs.push(
+      { value: "CONFLICT", label: t("statusFilterConflicts", { count: stats.conflictCount }) },
+      { value: "ROUND2", label: t("statusFilterRound2", { count: stats.round2Count }) },
+      { value: "FINALIZED", label: t("statusFilterFinalized", { count: stats.finalizedCount }) }
+    );
+
+    for (const def of statusDefs) {
+      const pill = document.createElement("button");
+      pill.type = "button";
+      pill.className =
+        activeStatusFilter === def.value ? "pill pill-active" : "pill";
+      pill.textContent = def.label;
+      pill.setAttribute("data-status-filter", def.value);
+      pill.addEventListener("click", () => {
+        activeStatusFilter = def.value;
+        const latestMech = state.mechanics?.[meta.id] || mech;
+        syncFilterPillStates(shell);
+        applyQuestionFilters(shell, latestMech);
+      });
+      statusFiltersHost.appendChild(pill);
+    }
+  }
+
   const qFiltersHost = shell.querySelector("#mech-q-filters");
   if (qFiltersHost) {
     const uniqueTagMap = new Map();
@@ -1942,15 +2098,9 @@ function patchMechanicView(container, mech) {
         pill.setAttribute("data-q-filter", value);
         pill.addEventListener("click", () => {
           activeQuestionTag = value;
-          for (const other of qFiltersHost.querySelectorAll(".pill")) {
-            const ov = other.getAttribute("data-q-filter") || "";
-            const active =
-              ov === "ALL"
-                ? activeQuestionTag === "ALL"
-                : ov.toLowerCase() === activeQuestionTag.toLowerCase();
-            other.classList.toggle("pill-active", active);
-          }
-          applyQuestionTagFilter(shell);
+          const latestMech = state.mechanics?.[meta.id] || mech;
+          syncFilterPillStates(shell);
+          applyQuestionFilters(shell, latestMech);
         });
         qFiltersHost.appendChild(pill);
       };
@@ -1960,8 +2110,9 @@ function patchMechanicView(container, mech) {
         addFilterPill(tag, tag);
       }
     }
-    applyQuestionTagFilter(shell);
   }
+
+  applyQuestionFilters(shell, mech);
 
   // 4. Patch Individual Question Cards
   const votesByQ = mech.votes && typeof mech.votes === "object" ? mech.votes : {};
@@ -2211,6 +2362,7 @@ export function unmountMechanicView() {
   mountedQuestionsSignature = null;
   mountedLang = null;
   activeQuestionTag = "ALL";
+  activeStatusFilter = "ALL";
   lastPatchedRoleKey = null;
   mountedStageByQ.clear();
   expandedComments.clear();
@@ -2265,7 +2417,10 @@ export function renderMechanicView(container, mechId) {
     return;
   }
 
-  const signature = getQuestionsSignature(questions);
+  const signature = getQuestionsSignature(
+    questions,
+    mech.metadata.questionsUpdatedAt
+  );
   const existingShell = container.querySelector(
     `[data-mechanic-shell="${mechId}"]`
   );

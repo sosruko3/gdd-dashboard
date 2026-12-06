@@ -1,0 +1,44 @@
+name: Weekly Firebase Backup
+
+on:
+  schedule:
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Firebase Realtime Database snapshot
+        run: |
+          DB_URL=$(grep -oE 'https://[^"]+\.(firebasedatabase\.app|firebaseio\.com)' js/firebase-config.js | head -n 1)
+          DB_URL="${DB_URL%/}"
+          if [ -z "$DB_URL" ]; then
+            echo "Error: Could not extract databaseURL from js/firebase-config.js"
+            exit 1
+          fi
+          mkdir -p backups
+          curl -fsSL "${DB_URL}/.json" | jq --sort-keys . > backups/firebase-backup.tmp.json
+          if [ ! -s backups/firebase-backup.tmp.json ]; then
+            echo "Error: Empty backup response"
+            exit 1
+          fi
+          mv backups/firebase-backup.tmp.json backups/firebase-backup.json
+
+      - name: Commit and push backup if changed
+        run: |
+          if [ -n "$(git status --porcelain backups/firebase-backup.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add backups/firebase-backup.json
+            git commit -m "chore: weekly Firebase backup"
+            git push
+          else
+            echo "No database changes since last backup"
+          fi

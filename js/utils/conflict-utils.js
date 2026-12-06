@@ -531,3 +531,99 @@ export function getRolesUsedInMechanics(mechanicsObj) {
 
   return usedKeys;
 }
+
+/**
+ * Returns true if the given roleKey has already voted on `question` in its active stage,
+ * or if the question is already finalized (nothing left to vote on).
+ */
+export function hasRoleVotedOnQuestion(question, mech, roleKey) {
+  if (!roleKey || !question?.id) {
+    return false;
+  }
+  const phase = getQuestionPhaseState(question, mech);
+  if (phase.stage === "finalized") {
+    return true;
+  }
+  if (phase.stage === "round2") {
+    const entry = mech?.finalVotes?.[question.id]?.[roleKey];
+    return Boolean(entry && typeof entry.optionId === "string" && entry.optionId.trim());
+  }
+  const r1Entry = mech?.votes?.[question.id]?.[roleKey];
+  return getSelectedOptionIds(r1Entry).length > 0;
+}
+
+/**
+ * Counts active (non-finalized) questions in a mechanic that `roleKey` has not voted on yet.
+ */
+export function getUnvotedCountForRole(mech, roleKey) {
+  if (!roleKey) {
+    return 0;
+  }
+  const questions = Array.isArray(mech?.metadata?.questions)
+    ? mech.metadata.questions
+    : [];
+  let unvoted = 0;
+  for (const q of questions) {
+    if (!q || !q.id) continue;
+    if (!hasRoleVotedOnQuestion(q, mech, roleKey)) {
+      unvoted += 1;
+    }
+  }
+  return unvoted;
+}
+
+/**
+ * Derives the most recent activity timestamp (ms) for a mechanic from existing
+ * metadata, votes, finalVotes, decisions, and comments (zero extra Firebase writes).
+ */
+export function getMechanicLastActivity(mech) {
+  if (!mech || typeof mech !== "object") {
+    return 0;
+  }
+
+  let latest = 0;
+  const consider = (ts) => {
+    const n = Number(ts);
+    if (Number.isFinite(n) && n > latest) {
+      latest = n;
+    }
+  };
+
+  consider(mech.metadata?.createdAt);
+  consider(mech.metadata?.questionsUpdatedAt);
+
+  if (mech.votes && typeof mech.votes === "object") {
+    for (const qVotes of Object.values(mech.votes)) {
+      if (!qVotes || typeof qVotes !== "object") continue;
+      for (const vote of Object.values(qVotes)) {
+        consider(vote?.updatedAt);
+      }
+    }
+  }
+
+  if (mech.finalVotes && typeof mech.finalVotes === "object") {
+    for (const qFinalVotes of Object.values(mech.finalVotes)) {
+      if (!qFinalVotes || typeof qFinalVotes !== "object") continue;
+      for (const vote of Object.values(qFinalVotes)) {
+        consider(vote?.updatedAt);
+      }
+    }
+  }
+
+  if (mech.decisions && typeof mech.decisions === "object") {
+    for (const decision of Object.values(mech.decisions)) {
+      consider(decision?.lockedAt);
+    }
+  }
+
+  if (mech.comments && typeof mech.comments === "object") {
+    for (const qComments of Object.values(mech.comments)) {
+      if (!qComments || typeof qComments !== "object") continue;
+      for (const comment of Object.values(qComments)) {
+        consider(comment?.createdAt);
+      }
+    }
+  }
+
+  return latest;
+}
