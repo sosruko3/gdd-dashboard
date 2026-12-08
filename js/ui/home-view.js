@@ -973,9 +973,12 @@ function createHomeShell() {
   filterBar.id = "home-filters";
   filterBar.className = "filter-bar";
 
-  // Row 1: Search + View Mode Switcher + Sort Selector
+  // Row 1: Search + View Mode Switcher (Line 1) + Sort Selector
   const rowPrimary = document.createElement("div");
   rowPrimary.className = "toolbar-row-primary";
+
+  const linePrimary = document.createElement("div");
+  linePrimary.className = "toolbar-line-1";
 
   const searchInput = document.createElement("input");
   searchInput.id = "home-search-input";
@@ -987,9 +990,6 @@ function createHomeShell() {
   searchInput.addEventListener("input", (event) => {
     setState({ searchQuery: event.target.value });
   });
-
-  const viewControls = document.createElement("div");
-  viewControls.className = "toolbar-view-controls";
 
   // Segmented View Switcher
   const viewSwitcher = document.createElement("div");
@@ -1010,12 +1010,26 @@ function createHomeShell() {
     btn.className = "view-switcher-btn";
     btn.setAttribute("data-view-mode", def.mode);
     btn.setAttribute("aria-pressed", String(state.viewMode === def.mode));
-    btn.textContent = `${def.icon} ${def.label}`;
+    btn.setAttribute("aria-label", def.label);
+    btn.title = def.label;
+
+    const iconSpan = document.createElement("span");
+    iconSpan.className = "view-switcher-icon";
+    iconSpan.setAttribute("aria-hidden", "true");
+    iconSpan.textContent = def.icon;
+
+    const labelSpan = document.createElement("span");
+    labelSpan.className = "view-switcher-label";
+    labelSpan.textContent = def.label;
+
+    btn.append(iconSpan, labelSpan);
     btn.addEventListener("click", () => {
       setViewMode(def.mode);
     });
     viewSwitcher.appendChild(btn);
   }
+
+  linePrimary.append(searchInput, viewSwitcher);
 
   // Sort Selector
   const sortControl = document.createElement("div");
@@ -1049,8 +1063,7 @@ function createHomeShell() {
   });
 
   sortControl.append(sortLabel, sortSelect);
-  viewControls.append(viewSwitcher, sortControl);
-  rowPrimary.append(searchInput, viewControls);
+  rowPrimary.append(linePrimary, sortControl);
 
   // Row 2: Tag Filter Pills + Compact Checkboxes + Show Archived
   const rowSecondary = document.createElement("div");
